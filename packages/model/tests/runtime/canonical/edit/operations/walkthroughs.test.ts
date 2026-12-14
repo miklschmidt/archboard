@@ -445,3 +445,45 @@ test("a rollout checks each beat against its target and pins repeated visits acr
 		retained.checkpoint.id,
 	]);
 });
+
+test("a missing rollout target does not hide another beat's missing subjects", async () => {
+	const { vault } = fixture();
+	writeFileSync(
+		join(vault, "rollout.walkthrough.json"),
+		JSON.stringify({
+			schemaVersion: 1,
+			id: "Shop#Rollout",
+			name: "Rollout",
+			target: { state: "current" },
+			beats: [
+				{
+					id: "Shop#Draft",
+					title: "Draft",
+					narrative: "Show the proposed architecture.",
+					target: { state: "Queued" },
+					reading: { grammar: "architecture" },
+				},
+				{
+					id: "Shop#Rollback",
+					title: "Rollback",
+					narrative: "Show the previous worker.",
+					reading: { grammar: "architecture", selection: ["Shop#OldWork"] },
+				},
+			],
+		}),
+	);
+	expect(
+		await readArchitectureModel(vault, undefined, undefined, { walkthrough: "Rollout" }),
+	).toMatchObject({
+		success: false,
+		code: "STATE_NOT_FOUND",
+		diagnostics: [
+			{ code: "STATE_NOT_FOUND", path: "Shop#Draft" },
+			{
+				code: "WALKTHROUGH_SUBJECT_MISSING",
+				path: "Shop#Rollback",
+				subjects: ["Shop#OldWork"],
+			},
+		],
+	});
+});

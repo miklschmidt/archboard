@@ -76,7 +76,8 @@ async function beatReadings(
 		walk.beats.map((beat) => {
 			const target = beat.target ?? walk.target;
 			const key = JSON.stringify(target);
-			const reading = targets.get(key) ?? resolve(target);
+			const reading =
+				targets.get(key) ?? historyResult("ARCHITECTURE_UNAVAILABLE", () => resolve(target));
 			targets.set(key, reading);
 			return reading;
 		}),
@@ -161,6 +162,23 @@ function targetKey(model: ArchitectureModel) {
 }
 
 /**
+ * Validate one beat against the reading that resolves its target.
+ * @param model The resolved reading or its refusal.
+ * @param walk The authored narrative.
+ * @param beat The beat being checked.
+ * @returns Target or reading diagnostics for this beat.
+ */
+function beatDiagnostics(model: ArchitectureModelRead, walk: Walk, beat: Walk["beats"][number]) {
+	if (!model.success) return model.diagnostics;
+	const imported = importedBeatDiagnostics(model, beat.id);
+	const reading = readingDiagnostics(model, beat.reading, walk.file, beat.id, "WALKTHROUGH");
+	return [
+		...imported,
+		...reading.filter((entry) => !imported.some(({ code }) => code === entry.code)),
+	];
+}
+
+/**
  * Index the first encounter of each target and compare only at stage boundaries.
  * @param walk The authored steps.
  * @param readings One resolved reading per beat.
@@ -175,13 +193,7 @@ function playbackBeats(walk: Walk, readings: ArchitectureModel[]) {
 		const previous = readings[index - 1];
 		const at = keys.indexOf(targetKey(current));
 		const compare = previous && targetKey(previous) !== targetKey(current);
-		const extra = importedBeatDiagnostics(current, beat.id);
-		const diagnostics = [
-			...extra,
-			...readingDiagnostics(current, beat.reading, walk.file, beat.id, "WALKTHROUGH").filter(
-				(entry) => !extra.some((known) => known.code === entry.code),
-			),
-		];
+		const diagnostics = beatDiagnostics(current, walk, beat);
 		return {
 			id: beat.id,
 			...(multiple ? { target: at, checkpoint: current.checkpoint?.id } : {}),
@@ -237,7 +249,18 @@ async function resolvePlayback(
 	if ("success" in walk) return walk;
 	const results = await beatReadings(vault, source, walk, selection);
 	const refusal = results.find((result) => !result.success);
-	if (refusal) return refusal;
+	if (refusal) {
+		if (!walk.beats.some((beat) => beat.target !== undefined)) return refusal;
+		return {
+			...refusal,
+			diagnostics: walk.beats.flatMap((beat, index) =>
+				beatDiagnostics(results[index]!, walk, beat).map((item) => ({
+					...item,
+					path: beat.id,
+				})),
+			),
+		};
+	}
 	const readings = results.filter((result) => result.success);
 	return (
 		changedSource(vault, source) ?? attachPlayback(source, readings[0]!, walk, selection, readings)

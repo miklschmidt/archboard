@@ -73,16 +73,16 @@ async function walkthroughDiagnostics(
 				...source,
 				walkthrough: walk.id,
 			});
-			if (!result.success)
-				return result.diagnostics.map((item) => ({ ...item, severity: "error" as const }));
-			return result.playback!.beats.flatMap((beat) =>
-				beat.diagnostics.map((item) => ({
-					...item,
-					severity: "error" as const,
-					path: beat.id,
-					message: [item.message, ...(item.subjects ?? []), item.recovery].join(" "),
-				})),
-			);
+			const diagnostics = result.success
+				? result.playback!.beats.flatMap((beat) =>
+						beat.diagnostics.map((item) => ({ ...item, path: beat.id })),
+					)
+				: result.diagnostics;
+			return diagnostics.map((item) => ({
+				...item,
+				severity: "error" as const,
+				message: [item.message, ...(item.subjects ?? []), item.recovery].join(" "),
+			}));
 		}),
 	);
 	return results.flat();
