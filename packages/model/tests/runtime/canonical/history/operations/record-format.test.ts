@@ -46,14 +46,18 @@ function archiveWith(record: unknown) {
 }
 
 test("a record from a newer Archboard says so and says to update, without the schema", async () => {
-	const { vault, id } = archiveWith({ schemaVersion: 3, kind: "checkpoint", added: true });
+	const { vault, id } = archiveWith({
+		schemaVersion: RECORD_FORMAT + 1,
+		kind: "checkpoint",
+		added: true,
+	});
 	expect(await listArchitectureCheckpoints(vault)).toMatchObject({
 		success: false,
 		code: "ARCHIVE_NEWER",
 		diagnostics: [
 			{
 				file: id,
-				message: `This vault's history was written by a newer Archboard: record ${id} has format 3, and this Archboard reads formats up to 2.`,
+				message: `This vault's history was written by a newer Archboard: record ${id} has format ${RECORD_FORMAT + 1}, and this Archboard reads formats up to ${RECORD_FORMAT}.`,
 				recovery:
 					"Update Archboard to the newest release, then retry. The history is intact: do not restore, fetch or roll back the archboard-history branch.",
 			},
@@ -84,7 +88,7 @@ test("the record format is raised whenever the record schema changes", () => {
 	// A failure here means the history record changed. Raise RECORD_FORMAT, so an
 	// older Archboard reading a new record says it needs an update, then pin both.
 	expect({ format: RECORD_FORMAT, shape }).toEqual({
-		format: 2,
-		shape: "1a15140b38d62ad3c67a322938e06c677d2102b4bf6c8882b64dfafca3af3cbc",
+		format: 3,
+		shape: "830468f1ba87a6c0c0be2efd1c3b45ab4d6bb6ee318e466e263839c10519a794",
 	});
 });
