@@ -130,7 +130,41 @@ The code check performs static file analysis only. It never runs the system, so 
 - **Ambiguous targets stay candidates.** When multiple workloads can answer the same address, the evidence is marked as a candidate and any finding stays at information severity.
 - **Skipped targets are always reported.** Unregistered repositories, remote Terraform modules, and unparseable files appear under `skipped` with a reason so unchecked code is never treated as clean.
 - **No live state or credentials are used.** The check never runs `terraform`, `tofu`, or `kubectl`, and never reads Terraform state, variable files, or `.terraform`. To inspect remote Terraform modules, export plan JSON with `tofu show -json` and pass it with `--plan`.
-- **Terraform nested blocks and whole-resource child parts.** A part or anchor can bind a unique depth-1 named nested block of a `resource` using `<resource_address>.<block_type>["<name>"]` (such as `azurerm_application_gateway.ingress.http_listener["device-https"]`). A 1-hop intra-resource name-linked sibling block (such as `request_routing_rule["device"]`) supports anchors without emitting `configured-path` evidence, while citing the whole enclosing resource warns [`ANCHOR_MISMATCH`](../reference/findings/#anchor-mismatch). A nested-block binding is not a runner. When a resource is modeled as a container with parts inside it, at most one direct child may share its parent container's infrastructure address without triggering [`BINDING_SHARED`](../reference/findings/#binding-shared), owning unallocated whole-resource references. A `dynamic` block with a literal `name` in `content` binds the entire declaration, including `for_each`, even when it produces no instances. Unmatched nested selectors backed by `dynamic` blocks without a literal content name, computed `name` attributes, or `--plan`-only remote resources skip as [`expression-not-followed`](../reference/findings/#expression-not-followed) without reading `constant_value`.
+
+## Terraform nested blocks and whole-resource parts
+
+Parts and anchors can bind a unique depth-1 named nested block inside a Terraform `resource` with `<resource_address>.<block_type>["<name>"]`, such as `azurerm_application_gateway.ingress.http_listener["device-https"]`.
+
+```hcl title="infra/gateway.tf"
+resource "azurerm_application_gateway" "ingress" {
+  dynamic "http_listener" {
+    for_each = var.enable_device_listener ? [1] : []
+    content {
+      name = "device-https"
+    }
+  }
+
+  request_routing_rule {
+    name               = "device"
+    http_listener_name = "device-https"
+  }
+}
+```
+
+How the code check resolves each nested block case:
+
+| Nested block case                                                                                        | Code check behavior                                                                                                                                                                              |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Plain nested block with a unique literal `name`                                                          | Binds that block as `<resource_address>.<block_type>["<name>"]`.                                                                                                                                 |
+| `dynamic` block with a unique literal `name` in `content`                                                | Binds the entire `dynamic` declaration, including `for_each`, even when it produces no instances.                                                                                                |
+| Duplicate literal `name` of the same block type in one resource                                          | Emits no definition and warns [`BINDING_SYMBOL_MISSING`](../reference/findings/#binding-symbol-missing) or [`ANCHOR_SYMBOL_MISSING`](../reference/findings/#anchor-symbol-missing) as ambiguous. |
+| `dynamic` block without a literal `name` in `content`, computed `name`, or `--plan`-only remote resource | Unmatched nested selectors skip as [`expression-not-followed`](../reference/findings/#expression-not-followed) without reading `constant_value`.                                                 |
+
+Three rules apply when modeling a resource with nested parts:
+
+- **Sibling anchors.** A 1-hop intra-resource sibling block linked by literal `name` (such as `request_routing_rule["device"]` citing `http_listener_name = "device-https"`) supports anchors without emitting `configured-path` evidence. Citing the whole enclosing resource instead warns [`ANCHOR_MISMATCH`](../reference/findings/#anchor-mismatch).
+- **Not a runner.** A nested-block binding is not a runner. Bind runners to top-level resources, workloads, or services.
+- **Whole-resource child part.** When a Terraform resource, Kubernetes workload, or Compose service is modeled as a container with parts inside it, at most one direct child may share its parent container's infrastructure address without triggering [`BINDING_SHARED`](../reference/findings/#binding-shared). That child owns unallocated whole-resource references.
 
 ## Mapping multiple repositories
 
