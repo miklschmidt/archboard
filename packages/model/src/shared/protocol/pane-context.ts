@@ -2,6 +2,7 @@ import {
 	ExplanationRequestSchema,
 	ReadingSelectionSchema,
 } from "#shared/schemas/model-explanation.ts";
+import { GitObjectIdSchema } from "#shared/schemas/model-definitions.ts";
 // What one pane is looking at, in the model's own words.
 //
 // ADR 0023 leaves the browser owning presentation and nothing else: the camera,
@@ -168,6 +169,8 @@ const SemanticPaneContextSchema = z
 			.extend({
 				vault: z.string().min(1),
 				selection: ReadingSelectionSchema.optional(),
+				/** Exact targets in beat order, with null for a live target. */
+				expectedTargetCheckpoints: z.array(GitObjectIdSchema.nullable()).min(1).optional(),
 				/** Labels and browser presentation state of the accepted reading, outside explanation guards. */
 				display: z
 					.strictObject({
