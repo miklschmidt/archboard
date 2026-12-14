@@ -1,3 +1,4 @@
+import { RECORD_FORMAT } from "#runtime/canonical/archive/store/model-archive-record.ts";
 import { afterEach, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -68,7 +69,7 @@ test("stale publication joins signed archive ancestry without merging distinct c
 	const tip = git(remote, "rev-parse", destination.ref);
 	git(other, "verify-commit", tip);
 	expect(git(other, "show", `${tip}:record.json`)).toBe(
-		JSON.stringify({ schemaVersion: 2, kind: "synchronization" }),
+		JSON.stringify({ schemaVersion: RECORD_FORMAT, kind: "synchronization" }),
 	);
 	expect(git(other, "ls-tree", "--name-only", tip)).toBe("record.json");
 	expect(
