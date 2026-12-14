@@ -25,6 +25,7 @@ use crate::paint::measured_cards::paint_measured_card;
 use crate::paint::page::{PaintedPage, atlas_boxes, canvas_for, shifted};
 use crate::paint::palette::Palette;
 use crate::paint::ports::{Port, PortPlan, Ports, ends_in_port, port_plan, ports_of, ride_into};
+use crate::paint::shared_ink::{one_ink, outranks};
 use crate::paint::slab::{Lift, shadow_under};
 use crate::paint::standing::{Standings, Unsettled, marked_box};
 use crate::paint::styles::{head_of, quietened, relationship_ink, stroke_width};
@@ -292,7 +293,7 @@ impl<'p> Painting<'p> {
     }
 
     /// A relationship's line, with the ports it runs into and the masks that cut it.
-    fn edge_line(&self, routed: &Edge) -> Items {
+    fn edge_line(&self, index: usize, routed: &Edge) -> Items {
         let id = &routed.edge.id;
         let slots: Vec<(Port, bool)> = self
             .ports
@@ -315,24 +316,32 @@ impl<'p> Painting<'p> {
             look_of(self.vocabulary, id),
             self.masks.masks.get(id),
             self.vocabulary.steps.contains(id.as_str()),
-            (&slots, self.imprint_reach(routed)),
+            (&slots, self.imprint_reach(index)),
         )
     }
 
     /// How far a mutation's imprint may reach along its target's edge to
     /// either side of its tip: its share of the edge, half the way to the
     /// nearest end of another line, less a little air.
-    fn imprint_reach(&self, routed: &Edge) -> f64 {
+    /// At a shared tip only the route that draws the arrowhead gets the
+    /// imprint. Its peers leave it the same room as a solitary head.
+    fn imprint_reach(&self, index: usize) -> f64 {
+        let edges = &self.drawing.bridged.edges;
+        let routed = &edges[index];
         let tip = routed.curve.end();
-        let nearest = self
-            .drawing
-            .drawing
-            .edges
-            .iter()
-            .filter(|other| other.edge.id != routed.edge.id)
-            .flat_map(|other| [other.curve.from, other.curve.end()])
-            .map(|end| js::hypot(end.x - tip.x, end.y - tip.y))
-            .fold(f64::INFINITY, f64::min);
+        let distance = |end: crate::geometry::Point| js::hypot(end.x - tip.x, end.y - tip.y);
+        let mut nearest = f64::INFINITY;
+        for (i, other) in edges.iter().enumerate() {
+            if i == index {
+                continue;
+            }
+            nearest = nearest.min(distance(other.curve.from));
+            let end = other.curve.end();
+            if end == tip && one_ink(routed, other) && outranks(edges, index, i) {
+                continue;
+            }
+            nearest = nearest.min(distance(end));
+        }
         (nearest / 2.0 - IMPRINT_AIR).clamp(0.0, IMPRINT_REACH)
     }
 
@@ -438,7 +447,12 @@ impl<'p> Painting<'p> {
                 label_shadow(routed, self.palette, self.standings.of(&routed.edge.id))
             }),
         );
-        painted.extend(edges.iter().map(|routed| self.edge_line(routed)));
+        painted.extend(
+            edges
+                .iter()
+                .enumerate()
+                .map(|(index, routed)| self.edge_line(index, routed)),
+        );
         painted.push(self.junctions());
         painted.extend(
             edges
