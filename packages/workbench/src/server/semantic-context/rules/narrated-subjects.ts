@@ -7,7 +7,6 @@
 // against that one, as the picture marks it, and a changed one says what moved, so the voice can
 // explain the difference the viewer is looking at.
 
-import type { ArchitectureModelRead } from "@archboard/model/contract";
 import type { StepSubject } from "#runtime/realtime/rules/presentation-mode.ts";
 import {
 	changeOf,
@@ -17,7 +16,7 @@ import {
 } from "@archboard/model/comparison";
 import { everyStep, isMessage, stepWords } from "@archboard/model/flow";
 import type { LegacyBoard, SemanticVariant } from "@archboard/model/legacy-board";
-import type { VariantContent } from "@archboard/model/content";
+import type { Model, VariantContent } from "@archboard/model/content";
 import type { WalkthroughBeatSchema } from "@archboard/model/content";
 import type { z } from "zod";
 
@@ -147,13 +146,30 @@ export { narratedSubjects };
  * Name retained canonical selections using the public reader's comparison, without comparing again.
  * @param model One complete captured reading.
  * @param selection The authored beat's selected identities.
+ * @param previous The captured stage this beat compares against.
  * @returns Named subjects and their existing standing.
  */
 function canonicalNarratedSubjects(
-	model: Extract<ArchitectureModelRead, { success: true }>,
+	model: Model,
 	selection: readonly string[],
+	previous?: Model,
 ): StepSubject[] {
-	const names = new Map([
+	const names = canonicalNamesOf(model);
+	const beforeNames = previous === undefined ? names : canonicalNamesOf(previous);
+	return selection.flatMap((id) => {
+		const name = names.get(id);
+		if (name === undefined) return [];
+		return [{ name, ...canonicalStanding(id, model.comparison, beforeNames) }];
+	});
+}
+
+/**
+ * Name the subjects exactly as one captured stage knew them.
+ * @param model The captured stage.
+ * @returns Readable subject names by identity.
+ */
+function canonicalNamesOf(model: Model): ReadonlyMap<string, string> {
+	return new Map([
 		...namesOf({
 			nodes: model.modules,
 			edges: model.relationships,
@@ -163,24 +179,18 @@ function canonicalNarratedSubjects(
 			(collection) => [`${model.manifest.id}#${collection.id}`, collection.name] as const,
 		),
 	]);
-	const comparison = model.comparison;
-	return selection.flatMap((id) => {
-		const name = names.get(id);
-		if (name === undefined) return [];
-		return [{ name, ...canonicalStanding(id, comparison, names) }];
-	});
 }
 
 /**
  * Read existing comparison data without resolving or comparing another model.
  * @param id The selected subject.
  * @param comparison The retained reader's comparison.
- * @param names The captured subject names.
+ * @param names The comparison base's subject names.
  * @returns Its standing and changed fields.
  */
 function canonicalStanding(
 	id: string,
-	comparison: Extract<ArchitectureModelRead, { success: true }>["comparison"],
+	comparison: Model["comparison"],
 	names: ReadonlyMap<string, string>,
 ): Omit<StepSubject, "name"> {
 	if (comparison === undefined) return { standing: null, moved: [] };

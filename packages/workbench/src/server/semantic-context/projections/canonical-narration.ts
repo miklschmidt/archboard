@@ -65,13 +65,15 @@ function canonicalNarrationChange(model: Capture, beat: number): RealtimePresent
 		playback.beats[beat].status !== "ready"
 	)
 		return null;
+	const stage = playbackReading(model, beat);
+	const previous = stage.comparison === undefined ? undefined : playbackReading(model, beat - 1);
 	return {
 		kind: "stepped",
 		step: beat + 1,
 		of: playback.walkthrough.beats.length,
 		heading: selected.title,
 		body: selected.narrative,
-		subjects: canonicalNarratedSubjects(playbackReading(model, beat), selected.reading.selection),
+		subjects: canonicalNarratedSubjects(stage, selected.reading.selection, previous),
 	};
 }
 
