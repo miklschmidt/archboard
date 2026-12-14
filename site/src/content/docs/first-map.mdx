@@ -118,6 +118,10 @@ Start with two modules and add a few at each beat. Stop at the place where it fa
 End on the one thing I must remember.
 ```
 
+For a rollout, keep the walkthrough’s `target` on `{"state":"current"}` and give each planned beat its own `target`, such as `{"state":"Queued dispatch"}` or `{"checkpoint":"<checkpoint-id>"}`. A beat without a target uses the walkthrough default. When you change targets, the diagram marks what was added, removed, or changed since the preceding beat.
+
+Run `archboard check semantics` to catch a step that names a subject missing from its stage. Sharing and recording require a retained checkpoint for each distinct target.
+
 Open the walkthrough in the browser and click **Narrate** to play Codex voice narration for each beat. To export a video, save a checkpoint first, then record from that checkpoint. Pass the `revision.digest` from `archboard model read` to `--expect-revision`, and pass the checkpoint ID returned by `model retain` to `model record`:
 
 ```bash

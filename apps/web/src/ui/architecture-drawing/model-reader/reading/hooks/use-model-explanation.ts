@@ -166,6 +166,7 @@ function useModelExplanation(
 				vault: actualVault,
 				selection: selectedReading,
 				display: _display,
+				expectedTargetCheckpoints: _targetCheckpoints,
 				...request
 			} = capture;
 			invoke?.(actualVault, {
@@ -255,6 +256,10 @@ function captureSource(model: Model, selection: NonNullable<ExplanationInvocatio
 	return {
 		selection: playback.source ?? { ...selection, walkthrough: playback.walkthrough.id },
 		expectedSourceRevision: playback.sourceRevision.digest,
+		expectedTargetCheckpoints:
+			playback.targets === undefined
+				? undefined
+				: playback.beats.map((beat) => beat.checkpoint ?? null),
 	};
 }
 

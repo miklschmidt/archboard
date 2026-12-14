@@ -13,6 +13,7 @@ export { WalkthroughBeatSchema } from "#shared/schemas/walkthrough.ts";
 
 export {
 	modelContent,
+	playbackReading,
 	projectModel,
 	type Model,
 	type ModelFlow,

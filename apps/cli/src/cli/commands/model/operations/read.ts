@@ -43,7 +43,7 @@ const modelReadContract = defineCommand({
 		"",
 		"Legacy authority stays unchanged.",
 		"",
-		"Use `--walkthrough <id|name>` for pinned narrative playback. `--shared` requires an exact retained playback target.",
+		"Use `--walkthrough <id|name>` for narrative playback. A beat can override the default target with a state or checkpoint. On a target change, the beat includes a comparison against the preceding target. `--shared` requires an exact checkpoint for every target.",
 	].join("\n"),
 	examples: ["archboard model read", "archboard model read 'Shop#Gateway' -C /tmp/shop"],
 	parameters: [
@@ -71,14 +71,14 @@ const modelReadContract = defineCommand({
 			spellings: ["--walkthrough"],
 			value: "required",
 			placeholder: "id|name",
-			description: "Resolve one narrative against one complete revision",
+			description: "Resolve each beat against its selected state or checkpoint",
 		},
 		{
 			kind: "option",
 			key: "shared",
 			spellings: ["--shared"],
 			value: "none",
-			description: "Require an exact retained playback target",
+			description: "Require a retained checkpoint for each playback target",
 		},
 		{
 			kind: "option",

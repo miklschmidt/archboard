@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { startOwnedServer, type OwnedServer } from "../support/owned-server.ts";
+import { captureCanonicalWalkthrough, retainCurrent } from "../support/canonical-walkthrough.ts";
 import { vaultIn } from "../support/test-vault.ts";
 import { seedCanonicalFixture } from "../support/canonical-fixture.ts";
 const root = mkdtempSync(join(tmpdir(), "archboard-named-models-"));
@@ -80,4 +81,29 @@ test("live canonical requests refuse an absent or unreadable vault before they c
 		expect(await unreadable.json()).toMatchObject({ code: "VAULT_UNREADABLE" });
 	}
 	expect(existsSync(missing)).toBe(false);
+});
+
+test("vault check reports each broken beat from the requested snapshot", async () => {
+	const { vault, architecture } = await captureCanonicalWalkthrough(join(root, "rollout"));
+	const { file, ...walk } = architecture.playback!.walkthrough;
+	const [draft, rollback] = walk.beats;
+	draft!.target = { state: "Queued" };
+	rollback!.reading.selection = ["Shop#Missing"];
+	writeFileSync(join(vault, file), JSON.stringify(walk));
+	const check = async (state: string) => {
+		const response = await fetch(
+			`${server.base}/api/vault/check?${new URLSearchParams({ vault, state })}`,
+		);
+		return (await response.json()).diagnostics;
+	};
+	const missing = { code: "WALKTHROUGH_SUBJECT_MISSING", path: rollback!.id };
+	expect(await check("current")).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ code: "STATE_NOT_FOUND", path: draft!.id }),
+			expect.objectContaining(missing),
+		]),
+	);
+	const retained = await retainCurrent(vault, "broken-rollout");
+	rmSync(join(vault, file));
+	expect(await check(retained.checkpoint.id)).toContainEqual(expect.objectContaining(missing));
 });

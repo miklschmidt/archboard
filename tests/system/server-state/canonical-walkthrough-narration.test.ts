@@ -178,6 +178,32 @@ test("changed canonical source and target guards refuse voice without a provider
 	expect(voice.frames("thread/realtime/start")).toEqual([]);
 });
 
+test("stale narration is refused when only a later beat’s checkpoint differs", async () => {
+	await using resources = new AsyncDisposableStack();
+	const voice = await canonicalNarration(resources);
+	const { file, ...walk } = voice.model.playback!.walkthrough;
+	walk.beats[1]!.target = { checkpoint: voice.sourceCheckpoint };
+	writeFileSync(join(voice.fixture.vault, file), JSON.stringify(walk));
+	const model = await readArchitectureModel(
+		voice.fixture.vault,
+		undefined,
+		undefined,
+		voice.architecture.selection!,
+	);
+	if (!model.success || !model.playback) throw new Error(JSON.stringify(model));
+	const pins = model.playback.beats.map((beat) => beat.checkpoint ?? null);
+	expect(pins[1]).toBe(voice.sourceCheckpoint);
+	const capture = {
+		...voice.architecture,
+		expectedSourceRevision: model.playback.sourceRevision.digest,
+	};
+	await voice.report(null, { ...capture, expectedTargetCheckpoints: pins.with(1, pins[0]!) });
+	expect(await voice.start(false)).toMatchObject({ value: { outcome: "not_delivered" } });
+	expect(voice.frames("thread/realtime/start")).toEqual([]);
+	await voice.report(null, { ...capture, expectedTargetCheckpoints: pins });
+	expect(await voice.start(false)).toMatchObject({ value: { outcome: "delivered" } });
+});
+
 test("unavailable canonical source and target history never substitute mutable current inputs", async () => {
 	await using resources = new AsyncDisposableStack();
 	const voice = await canonicalNarration(resources);

@@ -1,5 +1,8 @@
 import { modelBoundaryFailure } from "#runtime/canonical/installation/store/model-state.ts";
-import { walkthroughDependencies } from "#runtime/canonical/history/retained-reading/operations/walkthrough-targets.ts";
+import {
+	captureWalkthroughPins,
+	walkthroughDependencies,
+} from "#runtime/canonical/history/retained-reading/operations/walkthrough-targets.ts";
 import { createHash } from "node:crypto";
 import { StateMetadataSchema } from "#shared/schemas/model-definitions.ts";
 import {
@@ -59,7 +62,13 @@ async function prepareCheckpoint(
 	if (captured.diagnostics.length > 0 || captured.revision.digest !== request.expectedRevision)
 		throw new ArchiveError("STALE_REVISION", "Inputs changed before retention.");
 	const tip = await archiveTip(context);
-	const narrativeDependencies = await walkthroughDependencies(context, current);
+	const pins = await captureWalkthroughPins(
+		vault,
+		current,
+		captured,
+		request,
+		await walkthroughDependencies(context, current),
+	);
 	const references = await captureReferencePins(vault, current, request);
 	const record = CheckpointRecordSchema.parse({
 		schemaVersion: RECORD_FORMAT,
@@ -71,7 +80,7 @@ async function prepareCheckpoint(
 		revision: captured.revision,
 		createdAt: new Date().toISOString(),
 		request,
-		...(narrativeDependencies.length === 0 ? {} : { narrativeDependencies }),
+		...pins,
 		sources: await captureSource(context, current, vault),
 		...references,
 	});
@@ -86,7 +95,7 @@ async function prepareCheckpoint(
 				...(tip === undefined ? [] : [tip]),
 				...request.dependencies,
 				...references.referenceDependencies,
-				...narrativeDependencies,
+				...(pins.narrativeDependencies ?? []),
 			]),
 		],
 		"archboard: retain architecture checkpoint",

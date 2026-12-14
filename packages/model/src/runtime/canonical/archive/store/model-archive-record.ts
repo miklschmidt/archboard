@@ -21,7 +21,7 @@ import {
  * this one, and a record of a higher format comes from a newer Archboard. Raise
  * it whenever the record schema changes, so an older reader says so.
  */
-const RECORD_FORMAT = 2;
+const RECORD_FORMAT = 3;
 const RecordFormatSchema = z.int().min(1).max(RECORD_FORMAT);
 
 const CheckpointRecordSchema = ArchitectureCheckpointSchema.omit({ id: true, publication: true })
@@ -30,6 +30,14 @@ const CheckpointRecordSchema = ArchitectureCheckpointSchema.omit({ id: true, pub
 		kind: z.literal("checkpoint"),
 		vault: z.string(),
 		narrativeDependencies: z.array(ArchitectureCheckpointSchema.shape.id).optional(),
+		walkthroughPins: z
+			.array(
+				z.strictObject({
+					selector: z.string(),
+					checkpoint: ArchitectureCheckpointSchema.shape.id.nullable(),
+				}),
+			)
+			.optional(),
 		referenceDependencies: z.array(ArchitectureCheckpointSchema.shape.id).optional(),
 		edit: RecordedModuleEditSchema.optional(),
 		installation: z

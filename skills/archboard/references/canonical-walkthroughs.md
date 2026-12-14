@@ -40,9 +40,12 @@ A sequence or flowchart beat requires a qualified `flow` and includes that compl
 
 The target accepts `state:"current"`, a stable proposal ID, or a unique proposal name.
 For exact history, use `checkpoint` with a complete retained Git object ID.
-Playback resolves the target once for all beats.
-A retained narrative requires its exact target as an archive dependency.
-If that dependency is missing, the write refuses.
+Each beat can override the walkthrough’s `target` with the same shape. A beat without a target always returns to the walkthrough default.
+For example, keep `{"state":"current"}` as the default and put `"target": {"state":"Queued dispatch"}` on each beat that shows that proposal.
+Use a stable state ID to follow the proposal through adoption. To build successive stages, create each proposal from the preceding draft.
+
+Playback captures each distinct target once. When the target changes, the arriving beat compares its reading against the preceding beat. The next beat on the same target shows the plain reading.
+Run `archboard check semantics` to catch subjects missing from a stage. A retained narrative keeps each explicit checkpoint as an archive dependency. A missing dependency refuses the write.
 
 To edit, claim the walkthrough and all existing beats.
 To add or remove identities, also claim the model.
@@ -71,12 +74,14 @@ Its `playback` gives narrative identity, source revision, resolved revision, and
 A missing subject stops that beat with recovery instructions.
 Keep the returned model for playback. Restart explicitly to use later architecture.
 
-A checkpoint pins both narrative and playback model.
-`--shared` requires an exact retained target.
+For a staged walkthrough, retain Current after authoring the stages. Open that narrative checkpoint with `--shared` to verify every target has an exact checkpoint in its history.
+Each entry in `playback.beats` names its checkpoint and target index. Zero selects the enclosing reading. Index one selects the first entry in `playback.targets`, and so on.
+If a draft has no matching checkpoint, use the checkpoint returned by its proposal edit as the beat target and retain the narrative again.
+A walkthrough without overrides keeps the original single-checkpoint behavior.
 Before sharing or recording, use [history retention and publication](history.md#retain-an-exact-local-reading).
 
 Recording uses local voice and rendering, and requires every beat to be available before voice starts.
-The recording artifact keeps one exact model and narrative for offline replay, separately from authored inputs.
+The recording artifact keeps the narrative and each distinct reading for offline replay, separately from authored inputs.
 Replay needs its talk directory and voice file.
 It reads no mutable model, starts no live voice session, and recreates no writer.
 Saved talks stay exact history.

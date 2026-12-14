@@ -37,7 +37,7 @@ function recordingPlayback(model: Model) {
 	const playback = model.playback;
 	if (!playback || !model.checkpoint || playback.beats.some((beat) => beat.status !== "ready"))
 		throw new CliUsageError(
-			"Every beat must be available in one retained reading. Repair the walkthrough and retain it before recording.",
+			"Every beat must be available at its retained target. Repair the walkthrough and retain it before recording.",
 		);
 	return playback;
 }
@@ -116,7 +116,7 @@ const modelRecordContract = defineCommand({
 	shared: ["url", "directory"],
 	summary: "Record one exact retained canonical walkthrough",
 	description:
-		"Uses the existing local voice, talk storage, and frame renderer. Every beat reads the same retained checkpoint. Missing subjects refuse recording before voice starts.",
+		"Uses the existing local voice, talk storage, and frame renderer. Each distinct beat target uses a retained checkpoint. The talk keeps those readings for offline replay. Missing subjects refuse recording before voice starts.",
 	examples: ["archboard model record --checkpoint <id> --walkthrough Tour --out tour.mp4"],
 	parameters: [
 		{
@@ -257,9 +257,12 @@ const modelRecordContract = defineCommand({
 			result: {
 				success: true as const,
 				model: architecture.manifest.id,
-				state: architecture.selectedState?.id ?? null,
-				checkpoint: architecture.checkpoint!.id,
-				revision: architecture.revision,
+				state:
+					playback.sourceState === undefined
+						? (architecture.selectedState?.id ?? null)
+						: playback.sourceState,
+				checkpoint: input.checkpoint,
+				revision: playback.sourceRevision,
 				walkthrough,
 				steps: made.steps,
 				file: made.file,

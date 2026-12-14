@@ -1,3 +1,4 @@
+import { captureWalkthroughPins } from "#runtime/canonical/history/retained-reading/operations/walkthrough-targets.ts";
 import { StateMetadataSchema } from "#shared/schemas/model-definitions.ts";
 import { isDeepStrictEqual } from "node:util";
 import type {
@@ -75,6 +76,11 @@ async function candidateRecord(
 	context: ArchiveContext,
 ) {
 	const references = await captureReferencePins(vault, candidate.model, request);
+	const source = {
+		...candidate.model,
+		selectedState: candidate.selection ?? candidate.model.selectedState,
+	};
+	const pins = await captureWalkthroughPins(vault, source, candidate, request);
 	return CheckpointRecordSchema.parse({
 		schemaVersion: RECORD_FORMAT,
 		kind: "checkpoint",
@@ -83,7 +89,7 @@ async function candidateRecord(
 		state: StateMetadataSchema.strip().parse(
 			candidate.selection ?? candidate.current.manifest.current,
 		),
-		selection: candidate.selection ?? candidate.model.selectedState,
+		selection: source.selectedState,
 		lifecycle: "lifecycle" in candidate ? candidate.lifecycle : undefined,
 		correction: "correction" in candidate ? candidate.correction : undefined,
 		revision: candidate.revision,
@@ -104,6 +110,7 @@ async function candidateRecord(
 			"correction" in request
 				? request.correction.revisions.map((revision) => ({ ...revision, uncommitted: false }))
 				: await captureSource(context, candidate.model, vault),
+		...pins,
 		...references,
 	});
 }
@@ -129,6 +136,7 @@ async function prepareEdit(vault: string, request: ArchitectureModuleEdit) {
 			...new Set([
 				...(tip === undefined ? [] : [tip]),
 				...candidate.dependencies,
+				...(record.narrativeDependencies ?? []),
 				...(record.referenceDependencies ?? []),
 			]),
 		],

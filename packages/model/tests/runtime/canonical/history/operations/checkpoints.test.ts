@@ -1,3 +1,4 @@
+import { RECORD_FORMAT } from "#runtime/canonical/archive/store/model-archive-record.ts";
 import { afterEach, expect, test } from "bun:test";
 import { cpSync, mkdirSync, readFileSync, rmSync, chmodSync, writeFileSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
@@ -269,7 +270,7 @@ process.exit(await child.exited);
 	);
 	const sync = git(root, "rev-parse", "refs/heads/archboard-history");
 	expect(JSON.parse(git(root, "show", `${sync}:record.json`))).toEqual({
-		schemaVersion: 2,
+		schemaVersion: RECORD_FORMAT,
 		kind: "synchronization",
 	});
 	expect(git(root, "cat-file", "-p", sync)).toContain("gpgsig -----BEGIN SSH SIGNATURE-----");

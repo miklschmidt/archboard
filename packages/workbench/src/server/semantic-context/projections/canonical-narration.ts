@@ -1,3 +1,4 @@
+import { playbackReading } from "@archboard/model/content";
 import { readArchitectureModel } from "@archboard/model/store-read";
 import type { ArchitectureModelRead } from "@archboard/model/contract";
 import type { semanticPaneContextSchema } from "@archboard/model/pane-context";
@@ -29,7 +30,7 @@ async function captureNarration(architecture: Architecture, walkthrough: string)
 		);
 	if (!matchesCapture(model, architecture))
 		throw new Error(
-			"MODEL_CHANGED: The narrative source or target changed. Reopen the walkthrough and start narration again.",
+			"MODEL_CHANGED: The narrative source or a target changed. Reopen the walkthrough and start narration again.",
 		);
 	if (model.playback === undefined) throw new Error("The captured narrative is unavailable.");
 	return { ...model, playback: model.playback };
@@ -42,10 +43,30 @@ async function captureNarration(architecture: Architecture, walkthrough: string)
  * @returns Whether the pane still reports this captured architecture.
  */
 function matchesCapture(model: Model, architecture: Architecture): boolean {
+	const playback = model.playback;
 	return (
+		playback !== undefined &&
 		model.manifest.id === architecture.model &&
 		model.revision.digest === architecture.expectedRevision &&
-		model.playback?.sourceRevision.digest === architecture.expectedSourceRevision
+		playback.sourceRevision.digest === architecture.expectedSourceRevision &&
+		matchesTargetCheckpoints(playback, architecture.expectedTargetCheckpoints)
+	);
+}
+
+/**
+ * Check every retained stage that can change independently of the source revision.
+ * @param playback The resolved narrative.
+ * @param checkpoints The exact targets the pane captured, in beat order.
+ * @returns Whether the capture still resolves to those checkpoints.
+ */
+function matchesTargetCheckpoints(
+	playback: Capture["playback"],
+	checkpoints: Architecture["expectedTargetCheckpoints"],
+): boolean {
+	if (playback.targets === undefined) return checkpoints === undefined;
+	return (
+		checkpoints?.length === playback.beats.length &&
+		playback.beats.every((beat, index) => (beat.checkpoint ?? null) === checkpoints[index])
 	);
 }
 
@@ -64,13 +85,15 @@ function canonicalNarrationChange(model: Capture, beat: number): RealtimePresent
 		playback.beats[beat].status !== "ready"
 	)
 		return null;
+	const stage = playbackReading(model, beat);
+	const previous = stage.comparison === undefined ? undefined : playbackReading(model, beat - 1);
 	return {
 		kind: "stepped",
 		step: beat + 1,
 		of: playback.walkthrough.beats.length,
 		heading: selected.title,
 		body: selected.narrative,
-		subjects: canonicalNarratedSubjects(model, selected.reading.selection),
+		subjects: canonicalNarratedSubjects(stage, selected.reading.selection, previous),
 	};
 }
 

@@ -16,6 +16,10 @@ import {
 	structureIntent,
 	disposeFixtures,
 } from "#tests/runtime/canonical/edit/operations/fixture.ts";
+import {
+	proposal,
+	request as proposalRequest,
+} from "#tests/runtime/canonical/proposals/operations/fixture.ts";
 
 afterEach(disposeFixtures);
 
@@ -352,4 +356,74 @@ test("exact narrative targets retain their history and unavailable targets never
 	if (missing.success) return;
 	expect(missing.code).toBe("ARCHITECTURE_UNAVAILABLE");
 	expect(missing.diagnostics[0]!.recovery.length).toBeGreaterThan(0);
+});
+
+const workerBeat = (title: string, state?: string) => ({
+	title,
+	narrative: "Follow the worker.",
+	reading: { grammar: "architecture", selection: ["Shop#Worker"] },
+	target: state ? { state } : undefined,
+});
+
+test("a rollout checks each beat against its target and pins repeated visits across transitions", async () => {
+	const { vault } = fixture();
+	const draft = await proposal(vault, "Queued", "Current", [
+		{ type: "remove-module", subject: "Shop#Worker" },
+	]);
+	const made = await editArchitectureModule(
+		vault,
+		architectureModuleEditSchema().parse({
+			...(await proposalRequest(vault)),
+			changes: [
+				{
+					type: "add-walkthrough",
+					walkthrough: {
+						name: "Rollout",
+						target: { state: "current" },
+						beats: [
+							workerBeat("Now"),
+							workerBeat("Draft", draft.target.state!),
+							workerBeat("Continue", "Queued"),
+							workerBeat("Rollback"),
+						],
+					},
+				},
+			],
+		}),
+	);
+	if (!made.success) throw new Error(JSON.stringify(made));
+	const live = await readArchitectureModel(vault, undefined, undefined, { walkthrough: "Rollout" });
+	if (!live.success || !live.playback) throw new Error(JSON.stringify(live));
+	expect(live.playback.beats.map((beat) => beat.status)).toEqual([
+		"ready",
+		"unavailable",
+		"unavailable",
+		"ready",
+	]);
+	expect(live.playback.beats[1]!.diagnostics[0]).toMatchObject({
+		code: "WALKTHROUGH_SUBJECT_MISSING",
+		subjects: ["Shop#Worker"],
+	});
+	expect(live.playback.beats.map((beat) => beat.target)).toEqual([0, 1, 1, 0]);
+	expect(
+		live.playback.beats.map(
+			(beat) => beat.comparison?.subjects.find((s) => s.id === "Shop#Worker")?.kind,
+		),
+	).toEqual([undefined, "removed", undefined, "added"]);
+	const pinned = await readArchitectureModel(vault, undefined, undefined, {
+		walkthrough: "Rollout",
+		shared: true,
+		checkpoint: made.checkpoint.id,
+	});
+	if (!pinned.success || !pinned.playback) throw new Error(JSON.stringify(pinned));
+	expect(pinned.playback.targets).toHaveLength(1);
+	const stage = pinned.playback.targets![0]!;
+	expect(stage.selectedState?.id).toBe(draft.target.state!);
+	expect(stage.modules.some((module) => module.id === "Shop#Worker")).toBe(false);
+	expect(pinned.playback.beats.map((beat) => beat.checkpoint)).toEqual([
+		made.checkpoint.id,
+		stage.checkpoint!.id,
+		stage.checkpoint!.id,
+		made.checkpoint.id,
+	]);
 });

@@ -6,10 +6,15 @@
 // the draft removed it; on a variant branched from nothing, nothing is said to have changed.
 
 import { expect, test } from "bun:test";
+import { resolve } from "node:path";
 
-import { narratedSubjects } from "#server/semantic-context/rules/narrated-subjects.ts";
+import {
+	canonicalNarratedSubjects,
+	narratedSubjects,
+} from "#server/semantic-context/rules/narrated-subjects.ts";
 import { LEGACY_BOARD_SCHEMA_VERSION, LegacyBoardSchema } from "@archboard/model/legacy-board";
 import { WalkthroughBeatSchema } from "@archboard/model/content";
+import { readArchitectureModel } from "@archboard/model/store-read";
 
 const GATEWAY = { id: "gw", name: "Gateway", kind: "service", order: 1000 };
 const INTAKE = { id: "in", name: "Legacy intake", kind: "service", order: 2000 };
@@ -73,5 +78,54 @@ test("a step names what it highlights, and on a draft how each changed", () => {
 	// Branched from nothing: named, and nothing said to have changed.
 	expect(narratedSubjects(model, current!, { ...beat, subjects: ["e1", "missing"] })).toEqual([
 		{ name: 'Gateway → Legacy intake "read"', standing: null, moved: [] },
+	]);
+});
+
+test("a walkthrough transition names the previous endpoint when the arriving stage removes it", () => {
+	const initial = readArchitectureModel(resolve("tests/fixtures/current-format-vault"));
+	if (!initial.success) throw new Error(initial.error);
+	const oldEndpoint = "Shop#Worker";
+	const newEndpoint = "Shop#Cluster";
+	const worker = initial.modules.find(({ id }) => id === oldEndpoint)!;
+	const dispatch: (typeof initial.relationships)[number] = {
+		id: "Shop#Dispatch",
+		from: "Shop#Gateway",
+		to: oldEndpoint,
+		kind: "async",
+		effect: "compute",
+		emphasis: "normal",
+		order: 1000,
+	};
+	const stage = {
+		...initial,
+		modules: initial.modules.map((module) =>
+			module === worker ? { ...worker, id: newEndpoint, name: "Cluster" } : module,
+		),
+		relationships: [{ ...dispatch, to: newEndpoint }],
+	};
+	const subjects = canonicalNarratedSubjects(
+		{
+			...stage,
+			comparison: {
+				reason: "explicit",
+				against: initial.selectedState,
+				revision: initial.revision,
+				interfaceChanges: { changed: [], unchanged: [] },
+				interfaceMeasures: { containers: [], states: [] },
+				subjects: [
+					{
+						id: dispatch.id,
+						subjectKind: "relationship",
+						kind: "changed",
+						fields: [{ field: "to", before: oldEndpoint, after: newEndpoint }],
+					},
+				],
+			},
+		},
+		[dispatch.id],
+		initial,
+	);
+	expect(subjects).toMatchObject([
+		{ name: "Gateway → Cluster", standing: "changed", moved: [expect.stringContaining("Worker")] },
 	]);
 });

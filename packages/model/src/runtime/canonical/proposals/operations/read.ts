@@ -564,6 +564,7 @@ function selectModuleResult(model: ArchitectureModelRead, module: string | undef
 	return model.success ? selectModule(model, module) : model;
 }
 export {
+	withComparison,
 	materializedInputs,
 	readingArchive,
 	materializeProposal,

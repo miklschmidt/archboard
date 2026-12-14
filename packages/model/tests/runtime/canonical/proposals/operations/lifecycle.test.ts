@@ -16,6 +16,67 @@ import {
 
 afterEach(disposeFixtures);
 
+test.each(["adopt", "shelve"] as const)(
+	"the %s checkpoint pins the prior Current, the proposal and its successor",
+	async (type) => {
+		const { vault } = fixture();
+		const queued = await proposal(vault, "Queued routing");
+		const retry = await proposal(vault, "Retry routing", queued.target.state!);
+		const stages = ["Current", "Queued routing", "Retry routing"];
+		const walkthrough = await editArchitectureModule(vault, {
+			...(await request(vault)),
+			changes: [
+				{
+					type: "add-walkthrough",
+					walkthrough: {
+						name: "Rollout",
+						target: { state: "Current" },
+						beats: stages.map((state) => ({
+							title: state,
+							narrative: "Requests at " + state,
+							target: { state },
+							reading: { grammar: "architecture" as const },
+						})),
+					},
+				},
+			],
+		});
+		if (!walkthrough.success) throw new Error(JSON.stringify(walkthrough));
+		const completed = await editArchitectureModule(vault, {
+			...(await request(vault, queued.target.state)),
+			proposal: { type, reason: "Record the decision on the queued route." },
+			changes: [],
+		});
+		if (!completed.success) throw new Error(JSON.stringify(completed));
+		expect(
+			await readArchitectureModel(vault, undefined, undefined, {
+				checkpoint: completed.checkpoint.id,
+				walkthrough: "Rollout",
+				shared: true,
+			}),
+		).toMatchObject({
+			success: true,
+			selectedState: { id: "Current" },
+			playback: {
+				targets: [
+					{
+						selectedState: {
+							id: queued.target.state,
+							lifecycle: type === "shelve" ? "shelved" : "historical",
+						},
+					},
+					{ selectedState: { id: retry.target.state } },
+				],
+				beats: [
+					{ status: "ready" },
+					{ status: "ready", checkpoint: completed.checkpoint.id },
+					{ status: "ready" },
+				],
+			},
+		});
+	},
+);
+
 test("adoption installs the settled complete draft and retains both lasting states with one lifecycle event", async () => {
 	const { vault } = fixture();
 	const created = await proposal(vault, "Queued routing", "Current", [

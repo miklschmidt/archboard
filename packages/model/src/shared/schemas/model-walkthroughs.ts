@@ -23,11 +23,16 @@ const ReadingSchema = z.strictObject({
 	grammar: DiagramGrammarSchema,
 	flow: QualifiedSubjectIdSchema.optional(),
 });
+const WalkthroughTargetSchema = z.union([
+	z.strictObject({ state: z.string().min(1) }),
+	z.strictObject({ checkpoint: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u) }),
+]);
 const BeatSchema = z.strictObject({
 	id: QualifiedSubjectIdSchema,
 	title: DisplayNameSchema,
 	narrative: DescriptionSchema,
 	reading: ReadingSchema,
+	target: WalkthroughTargetSchema.optional(),
 });
 const WalkthroughSchema = z.strictObject({
 	schemaVersion: z.literal(1),
@@ -35,10 +40,7 @@ const WalkthroughSchema = z.strictObject({
 	name: DisplayNameSchema,
 	formerNames: z.array(DisplayNameSchema).optional(),
 	summary: DescriptionSchema.optional(),
-	target: z.union([
-		z.strictObject({ state: z.string().min(1) }),
-		z.strictObject({ checkpoint: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u) }),
-	]),
+	target: WalkthroughTargetSchema,
 	beats: z.array(BeatSchema).min(1),
 });
 const NewBeatSchema = BeatSchema.omit({ id: true });
