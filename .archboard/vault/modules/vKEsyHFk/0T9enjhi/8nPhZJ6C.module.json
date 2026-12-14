@@ -1,52 +1,9 @@
 {
-  "outgoing": [
-    {
-      "id": "vKEsyHFk/0T9enjhi#IUelf4x1",
-      "order": 237000,
-      "kind": "async",
-      "effect": "query",
-      "label": "readSelectedState",
-      "emphasis": "normal",
-      "anchor": {
-        "repo": "github.com/miklschmidt/archboard",
-        "path": "packages/model/src/runtime/canonical/read/operations/playback.ts",
-        "symbol": "readSelectedState"
-      },
-      "to": "vKEsyHFk/0T9enjhi#KJy5yYuq"
-    },
-    {
-      "id": "vKEsyHFk/0T9enjhi#vVbPUTQy",
-      "order": 238000,
-      "kind": "sync",
-      "effect": "query",
-      "label": "readCurrentModel",
-      "emphasis": "normal",
-      "anchor": {
-        "repo": "github.com/miklschmidt/archboard",
-        "path": "packages/model/src/runtime/canonical/read/operations/playback.ts",
-        "symbol": "readCurrentModel"
-      },
-      "to": "vKEsyHFk#ZGONZKxj"
-    },
-    {
-      "id": "vKEsyHFk/0T9enjhi#8yI2otaH",
-      "order": 239000,
-      "kind": "async",
-      "effect": "query",
-      "label": "historyResult",
-      "emphasis": "normal",
-      "anchor": {
-        "repo": "github.com/miklschmidt/archboard",
-        "path": "packages/model/src/runtime/canonical/read/operations/playback.ts",
-        "symbol": "historyResult"
-      },
-      "to": "vKEsyHFk#v5jpAVBo"
-    }
-  ],
   "order": 74000,
   "name": "Narrative playback",
   "kind": "module",
-  "responsibility": "Resolves one narrative target and reports beat readiness against one captured revision.",
+  "responsibility": "Captures each distinct walkthrough target and compares consecutive stages",
+  "description": "Walkthrough playback resolves distinct targets once, checks each beat against its target and compares consecutive readings when the target changes.",
   "binding": {
     "repo": "github.com/miklschmidt/archboard",
     "path": "packages/model/src/runtime/canonical/read/operations/playback.ts"
@@ -73,6 +30,50 @@
       "repo": "github.com/miklschmidt/archboard",
       "commit": "4aed11f76a960af4cbd22cb1515f1c1228712d68",
       "path": "backlog/tasks/task-549 - Replace-board-documents-with-a-canonical-module-model-and-compact-proposal-history.md"
+    }
+  ],
+  "outgoing": [
+    {
+      "order": 237000,
+      "kind": "async",
+      "effect": "query",
+      "label": "readSelectedState",
+      "emphasis": "normal",
+      "anchor": {
+        "repo": "github.com/miklschmidt/archboard",
+        "path": "packages/model/src/runtime/canonical/read/operations/playback.ts",
+        "symbol": "readSelectedState"
+      },
+      "id": "vKEsyHFk/0T9enjhi#IUelf4x1",
+      "to": "vKEsyHFk/0T9enjhi#KJy5yYuq"
+    },
+    {
+      "order": 238000,
+      "kind": "sync",
+      "effect": "query",
+      "label": "readCurrentModel",
+      "emphasis": "normal",
+      "anchor": {
+        "repo": "github.com/miklschmidt/archboard",
+        "path": "packages/model/src/runtime/canonical/read/operations/playback.ts",
+        "symbol": "readCurrentModel"
+      },
+      "id": "vKEsyHFk/0T9enjhi#vVbPUTQy",
+      "to": "vKEsyHFk#ZGONZKxj"
+    },
+    {
+      "order": 239000,
+      "kind": "async",
+      "effect": "query",
+      "label": "historyResult",
+      "emphasis": "normal",
+      "anchor": {
+        "repo": "github.com/miklschmidt/archboard",
+        "path": "packages/model/src/runtime/canonical/read/operations/playback.ts",
+        "symbol": "historyResult"
+      },
+      "id": "vKEsyHFk/0T9enjhi#8yI2otaH",
+      "to": "vKEsyHFk#v5jpAVBo"
     }
   ]
 }

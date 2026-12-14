@@ -1,39 +1,9 @@
 {
-  "outgoing": [
-    {
-      "id": "vKEsyHFk#ItrMo4q3",
-      "order": 70004,
-      "kind": "sync",
-      "effect": "query",
-      "label": "read narrated presentation position",
-      "emphasis": "muted",
-      "anchor": {
-        "repo": "github.com/miklschmidt/archboard",
-        "path": "packages/workbench/src/server/workbench-host/narration/projections/walkthrough-narration.ts",
-        "symbol": "panePresentations"
-      },
-      "to": "vKEsyHFk/Oi6SBIAM#74SVrhRe"
-    },
-    {
-      "id": "vKEsyHFk/9ncuT5DP#FdocgDPR",
-      "order": 98000,
-      "kind": "sync",
-      "effect": "query",
-      "label": "resolve the narrated pane tab",
-      "emphasis": "normal",
-      "anchor": {
-        "repo": "github.com/miklschmidt/archboard",
-        "path": "packages/workbench/src/server/workbench-host/narration/projections/walkthrough-narration.ts",
-        "symbol": "tabSessionOf"
-      },
-      "to": "vKEsyHFk/9ncuT5DP#Q2sXZO7T"
-    }
-  ],
   "order": 55000,
   "name": "Narrative source",
   "kind": "module",
   "responsibility": "Resolves one server-owned narrative capture, guards source and target revisions, and explains only available arrived beats from that capture",
-  "description": "Canonical narratives use the same source selection and revision checks as local explanation actions. One captured model supplies authored beat text and selected subject meaning throughout the narration. Missing or changed inputs refuse a fresh start.",
+  "description": "Canonical narratives use the same source selection and revision checks as local explanation actions. The captured narrative supplies each beat’s text and its target supplies the selected subjects. Missing or changed inputs refuse a fresh start.",
   "binding": {
     "repo": "github.com/miklschmidt/archboard",
     "path": "packages/workbench/src/server/workbench-host/narration/projections/walkthrough-narration.ts"
@@ -45,6 +15,36 @@
     {
       "repo": "github.com/miklschmidt/archboard",
       "path": "backlog/tasks/task-517 - Extract-a-reusable-Codex-agent-workbench.md"
+    }
+  ],
+  "outgoing": [
+    {
+      "order": 70004,
+      "kind": "sync",
+      "effect": "query",
+      "label": "read narrated presentation position",
+      "emphasis": "muted",
+      "anchor": {
+        "repo": "github.com/miklschmidt/archboard",
+        "path": "packages/workbench/src/server/workbench-host/narration/projections/walkthrough-narration.ts",
+        "symbol": "panePresentations"
+      },
+      "id": "vKEsyHFk#ItrMo4q3",
+      "to": "vKEsyHFk/Oi6SBIAM#74SVrhRe"
+    },
+    {
+      "order": 98000,
+      "kind": "sync",
+      "effect": "query",
+      "label": "resolve the narrated pane tab",
+      "emphasis": "normal",
+      "anchor": {
+        "repo": "github.com/miklschmidt/archboard",
+        "path": "packages/workbench/src/server/workbench-host/narration/projections/walkthrough-narration.ts",
+        "symbol": "tabSessionOf"
+      },
+      "id": "vKEsyHFk/9ncuT5DP#FdocgDPR",
+      "to": "vKEsyHFk/9ncuT5DP#Q2sXZO7T"
     }
   ]
 }
