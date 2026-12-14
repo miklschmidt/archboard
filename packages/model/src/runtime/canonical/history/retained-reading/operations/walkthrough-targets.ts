@@ -1,8 +1,7 @@
-import {
-	GitObjectIdSchema,
-	type ArchitectureCheckpoint,
-	type ArchitectureCheckpointRequest,
-	type ArchitectureModel,
+import type {
+	ArchitectureCheckpoint,
+	ArchitectureCheckpointRequest,
+	ArchitectureModel,
 } from "#shared/canonical-contracts/schemas/model.ts";
 import {
 	ArchiveError,
@@ -11,11 +10,7 @@ import {
 	type ArchiveContext,
 } from "#runtime/canonical/archive/store/model-archive.ts";
 import { decodeModel } from "#runtime/canonical/read/operations/model-read.ts";
-import {
-	resolveState,
-	requireModel,
-	stateMetadata,
-} from "#runtime/canonical/proposals/operations/read.ts";
+import { resolveState, requireModel } from "#runtime/canonical/proposals/operations/read.ts";
 import { exactReading } from "#runtime/canonical/history/retained-reading/operations/read.ts";
 import {
 	retainedStates,
@@ -144,7 +139,7 @@ async function pinStages(
 	const result = [];
 	for (const selector of selectors) {
 		// oxlint-disable-next-line no-await-in-loop -- aliases share one signed checkpoint
-		const stage = await stageReading(context, catalogue, selector, source);
+		const stage = await stageReading(context, catalogue, selector);
 		if (!stage?.selectedState) continue;
 		const id = stage.selectedState.id;
 		let checkpoint = pins.get(id);
@@ -156,30 +151,6 @@ async function pinStages(
 		result.push({ selector, checkpoint });
 	}
 	return result;
-}
-
-/**
- * Recognize the shelved state whose checkpoint is being signed.
- * @param context The archive owner.
- * @param catalogue The reconciled input set.
- * @param selector One authored state.
- * @param selected The enclosing checkpoint's selected state.
- * @returns Whether the selector resolves to the newly shelved stage.
- */
-async function selectsNewShelf(
-	context: ArchiveContext,
-	catalogue: ArchitectureModel,
-	selector: string,
-	selected: ArchitectureModel["selectedState"],
-) {
-	if (
-		selected?.lifecycle !== "shelved" ||
-		selector === "current" ||
-		GitObjectIdSchema.safeParse(selector).success
-	)
-		return false;
-	const state = await stateMetadata(context, catalogue, selector);
-	return state.id === selected.id && state.checkpoint === undefined;
 }
 
 /**
@@ -195,22 +166,18 @@ async function stageCatalogue(
 	source: ArchitectureModel,
 ) {
 	const catalogue = requireModel(decodeModel({ ...captured, diagnostics: [] }));
+	if (captured.lifecycle?.type === "shelve") {
+		// Later drafts still need the shelved proposal to materialize their predecessor.
+		return { ...catalogue, proposals: source.proposals };
+	}
 	const previous = captured.lifecycle?.previous;
-	const completed =
-		captured.lifecycle?.type === "shelve"
-			? source.selectedState
-			: previous && {
-					...previous.state,
-					lifecycle: "historical" as const,
-					checkpoint: previous.checkpoint,
-				};
-	if (completed == null) return catalogue;
+	if (previous == null) return catalogue;
 	const retained = await retainedStates(context, catalogue.manifest.id);
 	return {
 		...catalogue,
 		states: stateCatalogue(catalogue, [
-			completed,
-			...retained.filter((state) => state.id !== completed.id),
+			{ ...previous.state, lifecycle: "historical", checkpoint: previous.checkpoint },
+			...retained.filter((state) => state.id !== previous.state.id),
 		]),
 	};
 }
@@ -220,17 +187,14 @@ async function stageCatalogue(
  * @param context The archive owner.
  * @param catalogue The reconciled input set.
  * @param selector One authored state.
- * @param source The selected narrative source.
  * @returns An available target or no pin.
  */
 async function stageReading(
 	context: ArchiveContext,
 	catalogue: ArchitectureModel,
 	selector: string,
-	source: ArchitectureModel,
 ) {
 	try {
-		if (await selectsNewShelf(context, catalogue, selector, source.selectedState)) return source;
 		const result = await resolveState(context, catalogue, selector);
 		return result.success ? result : undefined;
 	} catch (error) {
