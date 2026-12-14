@@ -26,9 +26,9 @@ function upgradeWarning(readOnly: ReadOnly) {
 function mountArchitectureConfigurationRoutes(app: Express) {
 	app.get("/api/vault/check", requireVault, async (req, res) => {
 		const vault = vaultOfRequest(req);
-		const state = queryString(req, "state")?.trim();
+		const state = queryString(req, "state")?.trim() || undefined;
 		const model =
-			state === undefined || state === ""
+			state === undefined
 				? readArchitectureModel(vault)
 				: await readArchitectureModel(vault, undefined, undefined, { state });
 		const policy = readVaultConfiguration(vault);
@@ -36,7 +36,7 @@ function mountArchitectureConfigurationRoutes(app: Express) {
 			? [
 					...upgradeWarning(model.readOnly),
 					...structureDiagnostics(model),
-					...(await walkthroughDiagnostics(vault, model)),
+					...(await walkthroughDiagnostics(vault, model, state)),
 				]
 			: model.diagnostics.map((item) => ({ ...item, severity: "error" as const }));
 		res.json({
@@ -55,19 +55,22 @@ export { mountArchitectureConfigurationRoutes };
  * Check staged narratives with the same target resolution and diagnostics as playback.
  * @param vault The addressed vault.
  * @param model The current or explicitly requested catalogue.
+ * @param state The original state selector for a mutable source.
  * @returns Findings at the affected beat or an unavailable target.
  */
 async function walkthroughDiagnostics(
 	vault: string,
 	model: Extract<ArchitectureModelRead, { success: true }>,
+	state: string | undefined,
 ) {
+	const source = model.checkpoint === undefined ? { state } : { checkpoint: model.checkpoint.id };
 	const staged = model.walkthroughs.filter((walk) =>
 		walk.beats.some((beat) => beat.target !== undefined),
 	);
 	const results = await Promise.all(
 		staged.map(async (walk) => {
 			const result = await readArchitectureModel(vault, undefined, undefined, {
-				state: model.selectedState?.id,
+				...source,
 				walkthrough: walk.id,
 			});
 			if (!result.success)
