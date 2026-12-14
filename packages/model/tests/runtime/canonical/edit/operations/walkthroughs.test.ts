@@ -353,3 +353,95 @@ test("exact narrative targets retain their history and unavailable targets never
 	expect(missing.code).toBe("ARCHITECTURE_UNAVAILABLE");
 	expect(missing.diagnostics[0]!.recovery.length).toBeGreaterThan(0);
 });
+
+test("a rollout checks each beat against its target and pins repeated visits across transitions", async () => {
+	const { vault } = fixture();
+	const reading = { grammar: "architecture", selection: ["Shop#Worker"] };
+	const add = await structureIntent(vault, ["Shop"]);
+	const made = await editArchitectureModule(
+		vault,
+		architectureModuleEditSchema().parse({
+			...add,
+			changes: [
+				{
+					type: "add-walkthrough",
+					walkthrough: {
+						name: "Rollout",
+						target: { state: "current" },
+						beats: [
+							{ title: "Now", narrative: "The old route.", reading },
+							{
+								title: "Draft",
+								narrative: "The proposed route.",
+								target: { state: "Queued" },
+								reading,
+							},
+							{
+								title: "Continue",
+								narrative: "The same route.",
+								target: { state: "Queued" },
+								reading,
+							},
+							{ title: "Rollback", narrative: "The old route again.", reading },
+						],
+					},
+				},
+			],
+		}),
+	);
+	if (!made.success) throw new Error(JSON.stringify(made));
+	await releaseArchitectureClaim(vault, { claim: add.claim, writer: add.writer });
+	const intent = await structureIntent(vault, [
+		"Shop",
+		"Shop#Gateway",
+		"Shop#Handler",
+		"Shop#Worker",
+		"Shop#Dispatch",
+	]);
+	const draft = await editArchitectureModule(vault, {
+		...intent,
+		proposal: { type: "create", name: "Queued" },
+		changes: [{ type: "remove-module", subject: "Shop#Worker" }],
+	});
+	if (!draft.success) throw new Error(JSON.stringify(draft));
+	const live = await readArchitectureModel(vault, undefined, undefined, { walkthrough: "Rollout" });
+	if (!live.success || !live.playback) throw new Error(JSON.stringify(live));
+	expect(live.playback.beats.map((beat) => beat.status)).toEqual([
+		"ready",
+		"unavailable",
+		"unavailable",
+		"ready",
+	]);
+	expect(live.playback.beats[1]!.diagnostics[0]).toMatchObject({
+		code: "WALKTHROUGH_SUBJECT_MISSING",
+		subjects: ["Shop#Worker"],
+	});
+	expect(live.playback.beats.map((beat) => beat.target)).toEqual([0, 1, 1, 0]);
+	expect(
+		live.playback.beats.map(
+			(beat) => beat.comparison?.subjects.find((s) => s.id === "Shop#Worker")?.kind,
+		),
+	).toEqual([undefined, "removed", undefined, "added"]);
+	const retained = await retainArchitectureCheckpoint(vault, {
+		target: "current",
+		operationId: "share-rollout",
+		writer: "agent",
+		doing: "Keep both stages",
+		expectedRevision: live.revision.digest,
+		dependencies: [],
+	});
+	if (!retained.success) throw new Error(JSON.stringify(retained));
+	const pinned = await readArchitectureModel(vault, undefined, undefined, {
+		walkthrough: "Rollout",
+		shared: true,
+		checkpoint: retained.checkpoint.id,
+	});
+	if (!pinned.success || !pinned.playback) throw new Error(JSON.stringify(pinned));
+	expect(pinned.playback.targets?.map((t) => t.checkpoint?.id)).toEqual([draft.checkpoint.id]);
+	expect(pinned.playback.beats.map((beat) => beat.checkpoint)).toEqual([
+		retained.checkpoint.id,
+		draft.checkpoint.id,
+		draft.checkpoint.id,
+		retained.checkpoint.id,
+	]);
+});

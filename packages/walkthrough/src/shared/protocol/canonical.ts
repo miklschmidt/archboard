@@ -14,7 +14,7 @@ function canonicalReadingProblems(model: CanonicalModel): string[] {
 		checkpoint.revision.digest !== model.revision.digest
 	)
 		return ["Canonical playback revisions disagree."];
-	return readyBeatProblems(playback);
+	return targetProblems(model, playback);
 }
 /**
  * Require each recorded beat to be available in the pinned reading.
@@ -44,3 +44,41 @@ function canonicalRecordingModel(input: CanonicalModel): CanonicalModel {
 	return model;
 }
 export { canonicalReadingProblems, canonicalRecordingModel };
+
+/**
+ * Verify the checkpoint behind every beat before voice or offline replay begins.
+ * @param model The first target and recording envelope.
+ * @param playback The authored beats and their captured readings.
+ * @returns A failure if a beat cannot be replayed as recorded.
+ */
+function targetProblems(model: CanonicalModel, playback: NonNullable<CanonicalModel["playback"]>) {
+	const issues = readyBeatProblems(playback);
+	if (issues.length || !playback.walkthrough.beats.some((beat) => beat.target !== undefined))
+		return issues;
+	const targets = [model, ...(playback.targets ?? [])];
+	const pinned = playback.beats.every((beat, index) => {
+		const authored = playback.walkthrough.beats[index]!;
+		const target = targets[beat.target ?? -1];
+		if (!target || target.manifest.id !== model.manifest.id) return false;
+		return matchesPin(target, beat.checkpoint, authored.target ?? playback.walkthrough.target);
+	});
+	return pinned ? [] : ["Every recorded walkthrough target needs its exact checkpoint."];
+}
+
+/**
+ * Verify the retained model and the authored checkpoint when the beat names one.
+ * @param target The selected architecture.
+ * @param pin The checkpoint recorded on the beat.
+ * @param selector The effective authored target.
+ * @returns Whether the recorded reading is coherent.
+ */
+function matchesPin(
+	target: CanonicalModel,
+	pin: string | undefined,
+	selector: CanonicalModel["walkthroughs"][number]["target"],
+) {
+	const checkpoint = target.checkpoint;
+	if (!checkpoint || checkpoint.id !== pin || checkpoint.revision.digest !== target.revision.digest)
+		return false;
+	return "state" in selector || selector.checkpoint === checkpoint.id;
+}

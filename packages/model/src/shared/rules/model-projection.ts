@@ -573,3 +573,17 @@ function visibleEndpoint(
 }
 
 export { projectModel, modelContent, type Model, type ModelFilters, type ModelFlow };
+
+/**
+ * Resolve a beat in the capture alone. Target zero is the first reading and the overview.
+ * @param model The captured presentation.
+ * @param index The zero-based beat position.
+ * @returns The selected reading, including only this transition's comparison.
+ */
+function playbackReading(model: Model, index: number): Model {
+	const beat = model.playback?.beats[index];
+	if (beat?.target === undefined) return model;
+	const reading = beat.target === 0 ? model : model.playback!.targets![beat.target - 1]!;
+	return beat.comparison ? { ...reading, comparison: beat.comparison } : reading;
+}
+export { playbackReading };

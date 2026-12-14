@@ -6,10 +6,11 @@ import type {
 	ModelDiagnostic,
 } from "#shared/canonical-contracts/schemas/model.ts";
 import { readCurrentModel, failure } from "#runtime/canonical/read/operations/model-read.ts";
-import { readSelectedState } from "#runtime/canonical/proposals/operations/read.ts";
+import { readSelectedState, withComparison } from "#runtime/canonical/proposals/operations/read.ts";
 import { readingDiagnostics } from "#runtime/canonical/read/operations/reading-readiness.ts";
 import { historyResult } from "#runtime/canonical/history/retained-reading/operations/result.ts";
 
+import { retainedWalkthroughTargets } from "#runtime/canonical/history/retained-reading/operations/walkthrough-targets.ts";
 type Selection = z.infer<typeof StateSelectionSchema>;
 type Walk = ArchitectureModel["walkthroughs"][number];
 /**
@@ -37,31 +38,49 @@ function walkthroughOf(model: ArchitectureModel, selector: string) {
 			]);
 }
 /**
- * Resolve the target once without changing it between beats.
- * @param vault The explicit vault.
- * @param source The captured narrative catalogue.
+ * Resolve each authored selector once. Single-target checkpoint playback retains its original
+ * meaning: the explicitly opened checkpoint supplies the entire presentation.
+ * @param vault The addressed vault.
+ * @param source The narrative catalogue.
  * @param walk The selected narrative.
- * @param selection The explicit playback request.
- * @returns The complete target.
+ * @param selection The source request.
+ * @returns One result per beat, shared across repeated targets.
  */
-function targetReading(
+async function beatReadings(
 	vault: string,
 	source: ArchitectureModel,
 	walk: Walk,
 	selection: Selection,
-): Promise<ArchitectureModelRead> | ArchitectureModelRead {
-	if (selection.checkpoint !== undefined) return source;
-	if ("checkpoint" in walk.target)
-		return readSelectedState(vault, undefined, undefined, {
-			state: walk.target.checkpoint,
-			compare: false,
-		});
-	if (walk.target.state === "current" && source.selectedState?.lifecycle === "current")
-		return source;
-	return readSelectedState(vault, undefined, undefined, {
-		state: walk.target.state,
-		compare: false,
-	});
+) {
+	const targets = new Map<string, Promise<ArchitectureModelRead>>();
+	const overrides = walk.beats.some((beat) => beat.target !== undefined);
+	if (selection.checkpoint !== undefined && !overrides) return walk.beats.map(() => source);
+	const retained =
+		source.checkpoint && overrides ? await retainedWalkthroughTargets(vault, source) : undefined;
+	/**
+	 * Read a live target or one named in the immutable source catalogue.
+	 * @param target The effective selector.
+	 * @returns The selected architecture.
+	 */
+	const resolve = async (target: Walk["target"]) => {
+		if ("checkpoint" in target)
+			return readSelectedState(vault, undefined, undefined, {
+				state: target.checkpoint,
+				compare: false,
+			});
+		if (retained) return retained(target.state);
+		if (target.state === "current" && source.selectedState?.lifecycle === "current") return source;
+		return readSelectedState(vault, undefined, undefined, { state: target.state, compare: false });
+	};
+	return Promise.all(
+		walk.beats.map((beat) => {
+			const target = beat.target ?? walk.target;
+			const key = JSON.stringify(target);
+			const reading = targets.get(key) ?? resolve(target);
+			targets.set(key, reading);
+			return reading;
+		}),
+	);
 }
 /**
  * Refuse an asynchronous capture that spans different mutable inputs.
@@ -85,11 +104,12 @@ function changedSource(vault: string, source: ArchitectureModel) {
 	return undefined;
 }
 /**
- * Attach beat readiness to one complete reading.
+ * Attach readiness and compare transitions without copying an architecture into every beat.
  * @param source The captured catalogue.
- * @param target The resolved target.
+ * @param target The first resolved target.
  * @param walk The selected narrative.
  * @param selection The source addressing and retained-playback requirement.
+ * @param readings The captured target of each beat, when resolved individually.
  * @returns The complete playback or explicit refusal.
  */
 function attachPlayback(
@@ -97,8 +117,9 @@ function attachPlayback(
 	target: ArchitectureModel,
 	walk: Walk,
 	selection: Selection,
+	readings: ArchitectureModel[] = walk.beats.map(() => target),
 ): ArchitectureModelRead {
-	if (target.manifest.id !== source.manifest.id)
+	if (readings.some((model) => model.manifest.id !== source.manifest.id))
 		return failure("TARGET_CHANGED", [
 			{
 				code: "TARGET_CHANGED",
@@ -107,7 +128,7 @@ function attachPlayback(
 				recovery: "Select a checkpoint from this model.",
 			},
 		]);
-	if (selection.shared && target.checkpoint === undefined)
+	if (selection.shared && readings.some((model) => model.checkpoint === undefined))
 		return failure("CHECKPOINT_REQUIRED", [
 			{
 				code: "CHECKPOINT_REQUIRED",
@@ -116,20 +137,7 @@ function attachPlayback(
 				recovery: "Retain the complete reading and reopen this walkthrough with its checkpoint.",
 			},
 		]);
-	const beats = walk.beats.map((beat) => {
-		const extra = importedBeatDiagnostics(target, beat.id);
-		const diagnostics = [
-			...extra,
-			...readingDiagnostics(target, beat.reading, walk.file, beat.id, "WALKTHROUGH").filter(
-				(entry) => !extra.some((known) => known.code === entry.code),
-			),
-		];
-		return {
-			id: beat.id,
-			status: diagnostics.length === 0 ? ("ready" as const) : ("unavailable" as const),
-			diagnostics,
-		};
-	});
+
 	return {
 		...target,
 		playback: {
@@ -138,9 +146,53 @@ function attachPlayback(
 			source: capturedSource(source, walk, selection),
 			revision: target.revision,
 			...(target.checkpoint === undefined ? {} : { checkpoint: target.checkpoint.id }),
-			beats,
+			...playbackBeats(walk, readings),
 		},
 	};
+}
+
+/**
+ * A retained checkpoint identifies one target. Live states share the catalogue revision.
+ * @param model The resolved reading.
+ * @returns Its capture key.
+ */
+function targetKey(model: ArchitectureModel) {
+	return model.checkpoint?.id ?? model.selectedState?.id;
+}
+
+/**
+ * Index the first encounter of each target and compare only at stage boundaries.
+ * @param walk The authored steps.
+ * @param readings One resolved reading per beat.
+ * @returns Shared target readings and readiness in narrative order.
+ */
+function playbackBeats(walk: Walk, readings: ArchitectureModel[]) {
+	const keys = [...new Set(readings.map(targetKey))];
+	const distinct = keys.map((key) => readings.find((model) => targetKey(model) === key)!);
+	const multiple = walk.beats.some((beat) => beat.target !== undefined);
+	const beats = walk.beats.map((beat, index) => {
+		const current = readings[index]!;
+		const previous = readings[index - 1];
+		const at = keys.indexOf(targetKey(current));
+		const compare = previous && targetKey(previous) !== targetKey(current);
+		const extra = importedBeatDiagnostics(current, beat.id);
+		const diagnostics = [
+			...extra,
+			...readingDiagnostics(current, beat.reading, walk.file, beat.id, "WALKTHROUGH").filter(
+				(entry) => !extra.some((known) => known.code === entry.code),
+			),
+		];
+		return {
+			id: beat.id,
+			...(multiple ? { target: at, checkpoint: current.checkpoint?.id } : {}),
+			...(compare
+				? { comparison: withComparison({ ...current }, "explicit", previous, []).comparison }
+				: {}),
+			status: diagnostics.length === 0 ? ("ready" as const) : ("unavailable" as const),
+			diagnostics,
+		};
+	});
+	return { ...(multiple ? { targets: distinct.slice(1) } : {}), beats };
 }
 /**
  * Keep the narrative address distinct from a target that can predate its definition.
@@ -183,9 +235,13 @@ async function resolvePlayback(
 ): Promise<ArchitectureModelRead> {
 	const walk = walkthroughOf(source, selector);
 	if ("success" in walk) return walk;
-	const target = await targetReading(vault, source, walk, selection);
-	if (!target.success) return target;
-	return changedSource(vault, source) ?? attachPlayback(source, target, walk, selection);
+	const results = await beatReadings(vault, source, walk, selection);
+	const refusal = results.find((result) => !result.success);
+	if (refusal) return refusal;
+	const readings = results.filter((result) => result.success);
+	return (
+		changedSource(vault, source) ?? attachPlayback(source, readings[0]!, walk, selection, readings)
+	);
 }
 /**
  * Prepare an ordinary state selection before narrative resolution.

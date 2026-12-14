@@ -16,7 +16,7 @@ import { PictureOverlay } from "#ui/architecture-drawing/canvas/presentation/com
 import { ModelLegend } from "#ui/architecture-drawing/model-reader/reading/components/ModelLegend.tsx";
 import { useSceneAppearances } from "#ui/architecture-drawing/model-reader/reading/hooks/use-scene-appearances.ts";
 import { kindLookOf } from "#ui/architecture-drawing/canvas/picture/rules/kind-look.ts";
-import { allLens, projectModel, type Model } from "@archboard/model/content";
+import { allLens, playbackReading, projectModel, type Model } from "@archboard/model/content";
 import { useAcceptedScene } from "#ui/architecture-drawing/model-reader/hooks/use-accepted-scene.ts";
 import { usePictureCamera } from "#ui/architecture-drawing/canvas/picture/camera/hooks/use-picture-camera.ts";
 import {
@@ -84,17 +84,21 @@ function ModelWalkthrough(props: WalkthroughProps): JSX.Element {
  * @returns The authored beat or its explicit recovery.
  */
 function NarrativePresentation(props: WalkthroughProps & { playback: Playback }): JSX.Element {
-	const { model, playback } = props;
+	const { model: capture, playback } = props;
 	const [picture, setPicture] = useState<Picture>(null);
 	const { caption, position, reading, key, unavailable } = useWalkthroughBeat(
-		model,
+		capture,
 		playback,
 		props.driven,
 		props.beat,
 	);
 	const index = position.beatIndex;
 	const available = unavailable === null;
-	const projection = useMemo(() => projectionOf(model, reading), [model, reading]);
+	const model = useMemo(() => playbackReading(capture, index), [capture, index]);
+	const projection = useMemo(
+		() => projectionOf(model, reading, model.comparison && playbackReading(capture, index - 1)),
+		[model, reading, capture, index],
+	);
 	const selection = useModelSelection(projection, reading.selection, key);
 	const location = useMemo(
 		() => ({
@@ -118,7 +122,7 @@ function NarrativePresentation(props: WalkthroughProps & { playback: Playback })
 			reading: location,
 			grammar: available ? drawableGrammar(reading.grammar, projection) : null,
 			settled: true,
-			presentation: { key, subjects: reading.selection },
+			presentation: { key, subjects: beatSubjects(reading, model) },
 		}),
 		[model, projection, location, available, reading, key],
 	);
@@ -144,7 +148,7 @@ function NarrativePresentation(props: WalkthroughProps & { playback: Playback })
 		}),
 		[picture, key, available, presentation, props.narration, props.onReading],
 	);
-	useModelExplanation(props.vault, model, location, accepted.selected, reporting);
+	useModelExplanation(props.vault, capture, location, accepted.selected, reporting);
 	const ignore = useCallback((): void => {}, []);
 	const { scene } = accepted;
 	const legend = useMemo(
@@ -183,6 +187,18 @@ function NarrativePresentation(props: WalkthroughProps & { playback: Playback })
 			)}
 		</div>
 	);
+}
+
+/**
+ * Keep both sides of a change in view, even when the beat selects just the new endpoint.
+ * @param reading The authored focus.
+ * @param model The target with this transition's comparison.
+ * @returns Subjects the camera should frame.
+ */
+function beatSubjects(reading: Reading, model: Model) {
+	if (!model.comparison || !reading.selection.length) return reading.selection;
+	const changes = model.comparison.subjects.filter((subject) => subject.kind !== "unchanged");
+	return [...reading.selection, ...changes.map((subject) => subject.id)];
 }
 
 /**
@@ -258,15 +274,16 @@ function BeatLegend(props: { readonly scene: AcceptedScene }): JSX.Element {
  * Project one complete beat through the existing architecture and flow readers.
  * @param model The immutable captured architecture.
  * @param reading The authored reading instructions.
+ * @param previous The preceding reading when this beat switches targets.
  * @returns The diagram content for that beat.
  */
-function projectionOf(model: Model, reading: Reading) {
+function projectionOf(model: Model, reading: Reading, previous?: Model) {
 	const structural = projectModel(
 		model,
 		reading.scope ?? null,
 		reading.focus.length === 0 ? null : reading.focus,
 		beatFilters(reading),
-		undefined,
+		previous,
 		reading.visibility,
 	);
 	const flow = structural.depicted.flows.find((entry) => entry.id === reading.flow);

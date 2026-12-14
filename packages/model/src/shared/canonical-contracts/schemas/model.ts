@@ -140,7 +140,7 @@ const ArchitectureCheckpointSchema = z
 	})
 	.strict();
 
-const ArchitectureModelSchema = z
+const CapturedReadingSchema = z
 	.object({
 		success: z.literal(true),
 		manifest: ArchitectureManifestSchema,
@@ -166,22 +166,7 @@ const ArchitectureModelSchema = z
 			.array(SelectedStateSchema.extend({ checkpoint: GitObjectIdSchema.optional() }))
 			.optional(),
 		comparison: ComparisonSchema.optional(),
-		playback: z
-			.strictObject({
-				walkthrough: WalkthroughSchema.extend({ file: z.string() }),
-				sourceRevision: ModelRevisionSchema,
-				source: ReadingSelectionSchema.optional(),
-				revision: ModelRevisionSchema,
-				checkpoint: GitObjectIdSchema.optional(),
-				beats: z.array(
-					z.strictObject({
-						id: QualifiedSubjectIdSchema,
-						status: z.enum(["ready", "unavailable"]),
-						diagnostics: z.array(ModelDiagnosticSchema),
-					}),
-				),
-			})
-			.optional(),
+
 		explanation: z
 			.strictObject({
 				request: ExplanationRequestSchema,
@@ -243,6 +228,29 @@ const ArchitectureModelSchema = z
 			.optional(),
 	})
 	.strict();
+const ArchitectureModelSchema = CapturedReadingSchema.extend({
+	playback: z
+		.strictObject({
+			walkthrough: WalkthroughSchema.extend({ file: z.string() }),
+			sourceRevision: ModelRevisionSchema,
+			source: ReadingSelectionSchema.optional(),
+			revision: ModelRevisionSchema,
+			checkpoint: GitObjectIdSchema.optional(),
+			// Target zero is the enclosing reading. Only additional targets need a copy.
+			targets: z.array(CapturedReadingSchema).optional(),
+			beats: z.array(
+				z.strictObject({
+					id: QualifiedSubjectIdSchema,
+					status: z.enum(["ready", "unavailable"]),
+					target: z.number().int().nonnegative().optional(),
+					checkpoint: GitObjectIdSchema.optional(),
+					comparison: ComparisonSchema.optional(),
+					diagnostics: z.array(ModelDiagnosticSchema),
+				}),
+			),
+		})
+		.optional(),
+});
 const ArchitectureModelFailureSchema = z
 	.object({
 		success: z.literal(false),

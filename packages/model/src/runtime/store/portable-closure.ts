@@ -13,7 +13,10 @@ import { type CheckpointRecordSchema } from "#runtime/canonical/archive/store/mo
 import { isDeepStrictEqual } from "node:util";
 import { decodeModel, discoveryFailure } from "#runtime/canonical/read/operations/model-read.ts";
 import { proposalBaseline, decodeProposal } from "#runtime/canonical/proposals/operations/read.ts";
-import { walkthroughDependencies } from "#runtime/canonical/history/retained-reading/operations/walkthrough-targets.ts";
+import {
+	walkthroughDependencies,
+	walkthroughCheckpoints,
+} from "#runtime/canonical/history/retained-reading/operations/walkthrough-targets.ts";
 type Record = ReturnType<typeof CheckpointRecordSchema.parse>;
 type Proposal = ArchitectureModel["proposals"][number];
 type Selection = Record["selection"];
@@ -53,9 +56,7 @@ function modelDependencies(model: ArchitectureModel): string[] {
 	return [
 		...(model.migration === undefined ? [] : [model.migration.checkpoint]),
 		...model.proposals.flatMap(proposalDependencies),
-		...model.walkthroughs.flatMap((walk) =>
-			"checkpoint" in walk.target ? [walk.target.checkpoint] : [],
-		),
+		...walkthroughCheckpoints(model),
 		...(model.manifest.current?.baseline === undefined ? [] : [model.manifest.current.baseline]),
 	];
 }

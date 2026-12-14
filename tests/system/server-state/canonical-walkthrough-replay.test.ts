@@ -21,8 +21,13 @@ test.each(["canonical", "retained"] as const)(
 		resources.defer(() => rmSync(root, { recursive: true, force: true }));
 		const architecture =
 			mode === "canonical"
-				? (await captureCanonicalWalkthrough(join(root, "source"))).architecture
+				? (await captureCanonicalWalkthrough(join(root, "source"), "staged")).architecture
 				: undefined;
+		if (architecture) {
+			const pins = architecture.playback!.beats.map((beat) => beat.checkpoint);
+			expect(new Set(pins).size).toBe(2);
+			expect(pins[1]).toBe(architecture.playback!.source?.checkpoint);
+		}
 		const directory = join(root, "talk");
 		const samples = FRAMES * 1600;
 		keepTalk({

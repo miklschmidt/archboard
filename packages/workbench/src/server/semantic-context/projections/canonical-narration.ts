@@ -1,3 +1,4 @@
+import { playbackReading } from "@archboard/model/content";
 import { readArchitectureModel } from "@archboard/model/store-read";
 import type { ArchitectureModelRead } from "@archboard/model/contract";
 import type { semanticPaneContextSchema } from "@archboard/model/pane-context";
@@ -70,7 +71,7 @@ function canonicalNarrationChange(model: Capture, beat: number): RealtimePresent
 		of: playback.walkthrough.beats.length,
 		heading: selected.title,
 		body: selected.narrative,
-		subjects: canonicalNarratedSubjects(model, selected.reading.selection),
+		subjects: canonicalNarratedSubjects(playbackReading(model, beat), selected.reading.selection),
 	};
 }
 

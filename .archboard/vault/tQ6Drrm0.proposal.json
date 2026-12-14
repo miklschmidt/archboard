@@ -1,0 +1,49 @@
+{
+  "id": "tQ6Drrm0",
+  "name": "Walkthroughs follow the architecture of each stage",
+  "summary": "Let a walkthrough compare rollout stages without changing which architecture is Current.",
+  "schemaVersion": 1,
+  "lifecycle": "draft",
+  "createdAt": "2026-12-14T15:01:26.006Z",
+  "predecessor": "qkPB3Whk",
+  "predecessorRevision": "82ec9159f66650c3f2f1def43279b2a2eacc8f0c5afff6add2bf1c849878d447",
+  "baseline": "a3f946014a6c5d0e601596ec38f8972f318331ba",
+  "changes": [
+    {
+      "type": "assign",
+      "subject": "vKEsyHFk/0T9enjhi#Bd4GPG6d",
+      "field": "description",
+      "value": "Retains exact architecture and source associations, then reopens those bytes independently of current files. Public metadata omits private reference and narrative dependency records. Retained walkthroughs keep the exact checkpoints their beats need for sharing and recording."
+    },
+    {
+      "type": "assign",
+      "subject": "vKEsyHFk/9ncuT5DP#pZL0uxjI",
+      "field": "description",
+      "value": "Canonical narratives use the same source selection and revision checks as local explanation actions. The captured narrative supplies each beat’s text and its target supplies the selected subjects. Missing or changed inputs refuse a fresh start."
+    },
+    {
+      "type": "assign",
+      "subject": "vKEsyHFk/yejBBUFY#3IbTeWiR",
+      "field": "responsibility",
+      "value": "Presents each beat against its captured state or checkpoint"
+    },
+    {
+      "type": "assign",
+      "subject": "vKEsyHFk/yejBBUFY#3IbTeWiR",
+      "field": "description",
+      "value": "Keeps the beat position for one captured narrative. Reuses the existing presentation controls, renderer, camera, and arrival reporting. Missing subjects stop the affected beat with recovery. Recording and replay supply their captured payload through this same boundary. Beats share captured targets. When the target changes, the preceding reading supplies the comparison.\n\nExplicit visibility narrows converted beats through the same projection used by bookmarks. Complete model content remains available for interface facts. A missing original view stops its beat instead of inheriting another reading."
+    },
+    {
+      "type": "assign",
+      "subject": "vKEsyHFk/0T9enjhi#8nPhZJ6C",
+      "field": "responsibility",
+      "value": "Captures each distinct walkthrough target and compares consecutive stages"
+    },
+    {
+      "type": "assign",
+      "subject": "vKEsyHFk/0T9enjhi#8nPhZJ6C",
+      "field": "description",
+      "value": "Walkthrough playback resolves distinct targets once, checks each beat against its target and compares consecutive readings when the target changes."
+    }
+  ]
+}
