@@ -189,33 +189,53 @@ function attributesDeep(body: Node | undefined): AttributeExpr[] {
 }
 
 /**
- * The unescaped value of a direct quoted literal `name` attribute on a nested
- * block body (including `""`), rejecting dynamic template interpolations,
- * directives, and heredocs.
- * @param body The nested block's body.
- * @returns The literal string, or undefined when absent or non-literal.
+ * A dynamic declaration owns its whole span but declares the attributes of its content.
+ * @param node A direct child block of the resource.
+ * @returns The declared type and body, and whether a missing name is unresolved.
  */
-function literalBlockName(body: Node | undefined): string | undefined {
-	const found = directAttributes(body).find((attribute) => attribute.name === "name");
-	return literalStringValue(found?.expression);
+function nestedDeclaration(node: Node) {
+	const { kind, body } = blockParts(node);
+	if (kind !== "dynamic") return { blockType: kind, body, dynamic: false };
+	const content = syntaxChildren(body).find(
+		(child) => child.type === "block" && blockParts(child).kind === "content",
+	);
+	return {
+		blockType: firstBlockLabel(node),
+		body: content && blockParts(content).body,
+		dynamic: true,
+	};
 }
 
 /**
- * Candidate depth-1 named nested blocks directly inside a resource body,
- * skipping `dynamic` blocks and blocks without a direct literal `name`.
- * @param body The resource block's body.
- * @returns Each candidate nested block in document order.
+ * Plain unnamed blocks have no selector. Dynamic blocks may produce one.
+ * @param body The declared attributes.
+ * @param dynamic Whether the declaration uses dynamic content.
+ * @returns A literal name, null for a plain unnamed block, or undefined for unknown names.
  */
-function namedNestedBlocks(body: Node | undefined): NamedNestedBlock[] {
-	return (body?.namedChildren ?? []).flatMap((node) => {
-		if (node.type !== "block") return [];
-		const { kind: blockType, body: inner } = blockParts(node);
-		if (blockType === "" || blockType === "dynamic") return [];
-		const name = literalBlockName(inner);
-		return name === undefined
-			? []
-			: [{ blockType, name, key: `${blockType}\0${name}`, node, body: inner }];
-	});
+function nestedName(body: Node | undefined, dynamic: boolean) {
+	const attr = directAttributes(body).find((attribute) => attribute.name === "name");
+	return !dynamic && attr === undefined ? null : literalStringValue(attr?.expression);
+}
+
+/**
+ * Read each nested declaration once so a known name never hides a misspelled selector.
+ * @param resourceSymbol The enclosing resource's canonical address.
+ * @param body The resource block's body.
+ * @returns Literal candidates and the blocks whose names cannot be determined.
+ */
+function namedNestedBlocks(resourceSymbol: string, body: Node | undefined) {
+	const candidates: NamedNestedBlock[] = [];
+	const unparsed: Unparsed[] = [];
+	for (const node of syntaxChildren(body)) {
+		if (node.type !== "block") continue;
+		const { blockType, body: inner, dynamic } = nestedDeclaration(node);
+		if (blockType === "") continue;
+		const name = nestedName(inner, dynamic);
+		if (name === undefined) unparsed.push(unfollowedEntry(resourceSymbol, blockType, node));
+		else if (name !== null)
+			candidates.push({ blockType, name, key: `${blockType}\0${name}`, node, body: inner });
+	}
+	return { candidates, unparsed };
 }
 
 /**
@@ -233,14 +253,13 @@ function blockSymbol(resourceSymbol: string, blockType: string, name: string): s
  * Partition depth-1 named nested blocks of a resource into unique blocks and
  * deduplicated canonical symbols for duplicated `(blockType, literalName)` pairs.
  * @param resourceSymbol The enclosing resource's canonical address.
- * @param body The resource block's body.
+ * @param candidates The literal declarations.
  * @returns Its unique nested blocks and ambiguous duplicate block symbols.
  */
 function partitionNestedBlocks(
 	resourceSymbol: string,
-	body: Node | undefined,
+	candidates: readonly NamedNestedBlock[],
 ): { readonly unique: UniqueNestedBlock[]; readonly ambiguousSymbols: string[] } {
-	const candidates = namedNestedBlocks(body);
 	const counts = new Map<string, number>();
 	for (const candidate of candidates) {
 		counts.set(candidate.key, (counts.get(candidate.key) ?? 0) + 1);
@@ -284,65 +303,6 @@ function unfollowedEntry(resourceSymbol: string, blockType: string, node: Node):
 		names: [],
 		under: `${resourceSymbol}.${blockType}`,
 	};
-}
-
-/**
- * An unfollowed entry for a `dynamic "<type>"` nested block, if its label is static.
- * @param resourceSymbol The enclosing resource's canonical address.
- * @param node The `dynamic` block node.
- * @returns The unparsed entry, or undefined.
- */
-function unfollowedDynamic(resourceSymbol: string, node: Node): Unparsed | undefined {
-	const target = firstBlockLabel(node);
-	return target === "" ? undefined : unfollowedEntry(resourceSymbol, target, node);
-}
-
-/**
- * An unfollowed entry for a direct child block with a non-literal `name` attribute.
- * @param resourceSymbol The enclosing resource's canonical address.
- * @param blockType The nested block's type.
- * @param inner The nested block's body.
- * @param node The block node.
- * @returns The unparsed entry, or undefined when unnamed or statically named.
- */
-function unfollowedComputed(
-	resourceSymbol: string,
-	blockType: string,
-	inner: Node | undefined,
-	node: Node,
-): Unparsed | undefined {
-	const nameAttr = directAttributes(inner).find((attribute) => attribute.name === "name");
-	if (nameAttr === undefined || literalStringValue(nameAttr.expression) !== undefined) {
-		return undefined;
-	}
-	return unfollowedEntry(resourceSymbol, blockType, node);
-}
-
-/**
- * An unfollowed entry for a direct child block when it is a `dynamic "<type>"`
- * block or has a direct non-literal `name` attribute.
- * @param resourceSymbol The enclosing resource's canonical address.
- * @param node A direct child node of the resource body.
- * @returns The unparsed entry, or undefined when statically handled or unnamed.
- */
-function unfollowedBlock(resourceSymbol: string, node: Node): Unparsed | undefined {
-	if (node.type !== "block") return undefined;
-	const { kind: blockType, body: inner } = blockParts(node);
-	if (blockType === "dynamic") return unfollowedDynamic(resourceSymbol, node);
-	return blockType === "" ? undefined : unfollowedComputed(resourceSymbol, blockType, inner, node);
-}
-
-/**
- * Unfollowed `dynamic` and computed-name depth-1 nested blocks of a resource.
- * @param resourceSymbol The enclosing resource's canonical address.
- * @param body The resource block's body.
- * @returns Unparsed entries in document order.
- */
-function unfollowedNestedBlocks(resourceSymbol: string, body: Node | undefined): Unparsed[] {
-	return (body?.namedChildren ?? []).flatMap((node) => {
-		const entry = unfollowedBlock(resourceSymbol, node);
-		return entry === undefined ? [] : [entry];
-	});
 }
 
 /**
@@ -455,12 +415,13 @@ function blockDefinition(block: UniqueNestedBlock): Definition {
  * @returns Its nested-block facts.
  */
 function resourceNestedFacts(resourceSymbol: string, body: Node | undefined): ResourceNestedFacts {
-	const { unique, ambiguousSymbols } = partitionNestedBlocks(resourceSymbol, body);
+	const { candidates, unparsed } = namedNestedBlocks(resourceSymbol, body);
+	const { unique, ambiguousSymbols } = partitionNestedBlocks(resourceSymbol, candidates);
 	return {
 		definitions: unique.map(blockDefinition),
 		siblingLinks: siblingLinksIn(unique),
 		ambiguousSymbols,
-		unparsed: unfollowedNestedBlocks(resourceSymbol, body),
+		unparsed,
 	};
 }
 

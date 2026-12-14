@@ -64,7 +64,7 @@ const MAIN_TF = [
 	'  dynamic "http_listener" {',
 	"    for_each = var.extra",
 	"    content {",
-	'      name = "from-dynamic"',
+	"      name = http_listener.value.name",
 	"    }",
 	"  }",
 	"}",
@@ -113,6 +113,24 @@ const MODULE_GW_TF = [
 ].join("\n");
 
 const checkout = fixtureCheckout({
+	"optional.tf": `resource "azurerm_application_gateway" "ingress" {
+  dynamic "http_listener" {
+    for_each = []
+    content { name = "device-https" }
+  }
+  dynamic "request_routing_rule" {
+    for_each = var.rules
+    content {
+      name = "device"
+      http_listener_name = "device-https"
+    }
+  }
+  probe { name = "health" }
+  dynamic "probe" {
+    for_each = var.probes
+    content { name = "health" }
+  }
+}`,
 	"infra/main.tf": MAIN_TF,
 	"infra/modules/gw/main.tf": MODULE_GW_TF,
 });
@@ -227,7 +245,24 @@ test("positional address parser rejects numeric nested indices, depth-2 blocks, 
 	);
 });
 
-test("adapter emits unique depth-1 resource nested blocks and suppresses duplicates, depth-2, dynamic, interpolated, and non-resource blocks", async () => {
+test("literal content names bind the full dynamic block and share sibling and duplicate rules", async () => {
+	const file = await terraform("optional.tf");
+	const listener = 'azurerm_application_gateway.ingress.http_listener["device-https"]';
+	expect(file.definitions.filter((each) => each.visibility === "block")).toMatchObject([
+		{ symbol: listener, start: 2, end: 5 },
+		{
+			symbol: 'azurerm_application_gateway.ingress.request_routing_rule["device"]',
+			start: 6,
+			end: 12,
+		},
+	]);
+	expect(file.siblingLinks).toEqual([
+		{ from: 'azurerm_application_gateway.ingress.request_routing_rule["device"]', to: listener },
+	]);
+	expect(file.ambiguousSymbols).toEqual(['azurerm_application_gateway.ingress.probe["health"]']);
+});
+
+test("adapter emits unique depth-1 resource nested blocks and suppresses duplicates, depth-2, computed, interpolated, and non-resource blocks", async () => {
 	const main = await terraform("infra/main.tf");
 	const blocks = main.definitions.filter((each) => each.visibility === "block");
 	expect(blocks.map((each) => each.symbol)).toEqual([
