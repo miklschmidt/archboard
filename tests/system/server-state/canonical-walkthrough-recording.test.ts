@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { freshTalkPlace, recordWalkthrough, readTalk } from "@archboard/walkthrough/recorder";
+import { runServerCli } from "../support/run-cli.ts";
+import { readTalk } from "@archboard/walkthrough/recorder";
 import { captureCanonicalWalkthrough } from "../support/canonical-walkthrough.ts";
 import { startOwnedServer } from "../support/owned-server.ts";
 import { TEST_RECORDING_CASE_MS, TEST_RECORDING_CLI_MS } from "../support/timing.ts";
@@ -29,7 +30,7 @@ test(
 			resources,
 			join(import.meta.dir, "fixtures/fake-codex-production.ts"),
 		);
-		const { architecture } = await captureCanonicalWalkthrough(fixture.root, true);
+		const { architecture } = await captureCanonicalWalkthrough(fixture.root, "staged");
 		expect(architecture.playback!.sourceRevision.digest).not.toBe(architecture.revision.digest);
 		writeFileSync(fixture.controlPath, JSON.stringify({ narrates: true }));
 		const server = await startOwnedServer({
@@ -45,38 +46,33 @@ test(
 		resources.defer(() => server.dispose());
 		const ffmpeg = prepareFakeFfmpeg(fixture.root);
 		const directory = join(fixture.root, "kept-talk");
-		const previousEncoder = process.env["ARCHBOARD_FFMPEG"];
-		process.env["ARCHBOARD_FFMPEG"] = ffmpeg.executablePath;
-		resources.defer(() => {
-			if (previousEncoder === undefined) delete process.env["ARCHBOARD_FFMPEG"];
-			else process.env["ARCHBOARD_FFMPEG"] = previousEncoder;
+		const checkpoint = architecture.playback!.source!.checkpoint!;
+		const cli = runServerCli({
+			repoRoot: join(import.meta.dir, "../../.."),
+			server,
+			args: [
+				"model",
+				"record",
+				"--checkpoint",
+				checkpoint,
+				"--walkthrough",
+				"Shop#Tour",
+				"--out",
+				join(fixture.root, "tour.mp4"),
+				"--talk",
+				directory,
+			],
+			env: { ARCHBOARD_FFMPEG: ffmpeg.executablePath },
+			input: undefined,
+			timeout: TEST_RECORDING_CLI_MS,
 		});
-		const result = await recordWalkthrough({
-			architecture,
-			vault: fixture.vault,
-			serverUrl: server.base,
-			policy: {
-				policy: architecture.policy,
-				configurationValid: true,
-				configurationFile: ".archboard/config.yaml",
-				fingerprint: architecture.revision.digest,
-				diagnostics: [],
-			},
-			variant: architecture.selectedState!.id,
-			against: null,
-			repository: null,
-			walkthrough: { id: "Shop#Tour", name: "Request tour" },
-			language: "en",
-			container: "mp4",
-			theme: "light",
-			layout: "lanes",
-			out: join(fixture.root, "tour.mp4"),
-			talk: freshTalkPlace(directory, architecture.manifest.name, new Date()),
-			signal: AbortSignal.timeout(TEST_RECORDING_CLI_MS),
-			onProgress: () => undefined,
-			say: () => undefined,
+		expect(cli.status, cli.stderr).toBe(0);
+		expect(JSON.parse(cli.stdout)).toMatchObject({
+			steps: 2,
+			checkpoint,
+			state: "Cutover",
+			revision: architecture.playback!.sourceRevision,
 		});
-		expect(result.steps).toBe(2);
 		const talk = readTalk(directory);
 		expect(talk.architecture?.playback?.sourceRevision.digest).toBe(
 			architecture.playback!.sourceRevision.digest,

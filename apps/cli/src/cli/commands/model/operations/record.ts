@@ -257,9 +257,12 @@ const modelRecordContract = defineCommand({
 			result: {
 				success: true as const,
 				model: architecture.manifest.id,
-				state: architecture.selectedState?.id ?? null,
-				checkpoint: architecture.checkpoint!.id,
-				revision: architecture.revision,
+				state:
+					playback.sourceState === undefined
+						? (architecture.selectedState?.id ?? null)
+						: playback.sourceState,
+				checkpoint: input.checkpoint,
+				revision: playback.sourceRevision,
 				walkthrough,
 				steps: made.steps,
 				file: made.file,

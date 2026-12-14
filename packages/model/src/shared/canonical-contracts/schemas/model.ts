@@ -233,6 +233,7 @@ const ArchitectureModelSchema = CapturedReadingSchema.extend({
 		.strictObject({
 			walkthrough: WalkthroughSchema.extend({ file: z.string() }),
 			sourceRevision: ModelRevisionSchema,
+			sourceState: SemanticIdSchema.nullable().optional(),
 			source: ReadingSelectionSchema.optional(),
 			revision: ModelRevisionSchema,
 			checkpoint: GitObjectIdSchema.optional(),

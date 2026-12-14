@@ -1,4 +1,4 @@
-import { cpSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { readArchitectureModel } from "@archboard/model/store-read";
 import { retainArchitectureCheckpoint } from "@archboard/model/store-write";
@@ -6,11 +6,8 @@ import { vaultIn } from "./test-vault.ts";
 
 const repoRoot = resolve(import.meta.dir, "../../..");
 
-/** Capture a narrative through public retention, optionally against an older target. */
-async function captureCanonicalWalkthrough(
-	source: string,
-	olderTarget: boolean | "staged" = false,
-) {
+/** Capture a retained narrative, optionally starting on a different state. */
+async function captureCanonicalWalkthrough(source: string, mode: "single" | "staged" = "single") {
 	const vault = vaultIn(source);
 	cpSync(join(repoRoot, "tests/fixtures/current-format-vault"), vault, { recursive: true });
 	for (const args of [
@@ -27,22 +24,25 @@ async function captureCanonicalWalkthrough(
 		});
 		if (result.exitCode !== 0) throw new Error(result.stderr.toString());
 	}
-	const target = olderTarget ? await retainCurrent(vault, "before-narrative") : undefined;
+	const target = mode === "staged" ? await retainCurrent(vault, "before-narrative") : undefined;
+	if (target) {
+		const file = join(vault, "model.json");
+		const manifest = JSON.parse(readFileSync(file, "utf8"));
+		manifest.current.id = "Cutover";
+		writeFileSync(file, JSON.stringify(manifest));
+	}
 	writeFileSync(
 		join(vault, "tour.walkthrough.json"),
 		JSON.stringify({
 			schemaVersion: 1,
 			id: "Shop#Tour",
 			name: "Request tour",
-			target:
-				target === undefined || olderTarget === "staged"
-					? { state: "current" }
-					: { checkpoint: target.checkpoint.id },
+			target: { state: "current" },
 			beats: [
 				{
 					id: "Shop#Outside",
 					title: "The services",
-					...(olderTarget === "staged" ? { target: { checkpoint: target!.checkpoint.id } } : {}),
+					target: target && { checkpoint: target.checkpoint.id },
 					narrative: "The gateway accepts requests.",
 					reading: { grammar: "architecture", selection: ["Shop#Gateway"] },
 				},
@@ -57,7 +57,7 @@ async function captureCanonicalWalkthrough(
 	);
 	const retained = await retainCurrent(vault, "narrative-capture");
 	const model = await readArchitectureModel(vault, undefined, undefined, {
-		...(olderTarget === true ? {} : { checkpoint: retained.checkpoint.id }),
+		checkpoint: retained.checkpoint.id,
 		walkthrough: "Shop#Tour",
 		shared: true,
 	});

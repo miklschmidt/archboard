@@ -144,7 +144,7 @@ function attachPlayback(
 			source: capturedSource(source, walk, selection),
 			revision: target.revision,
 			...(target.checkpoint === undefined ? {} : { checkpoint: target.checkpoint.id }),
-			...playbackBeats(walk, readings),
+			...playbackBeats(walk, readings, source),
 		},
 	};
 }
@@ -170,9 +170,10 @@ function beatDiagnostics(model: ArchitectureModelRead, walk: Walk, beat: Walk["b
  * Index the first encounter of each target and compare only at stage boundaries.
  * @param walk The authored steps.
  * @param readings One resolved reading per beat.
+ * @param source The narrative whose state the recording receipt identifies.
  * @returns Shared target readings and readiness in narrative order.
  */
-function playbackBeats(walk: Walk, readings: ArchitectureModel[]) {
+function playbackBeats(walk: Walk, readings: ArchitectureModel[], source: ArchitectureModel) {
 	const keys = readings.map((model) => model.checkpoint?.id ?? model.selectedState?.id);
 	const indices = new Map<string | undefined, number>();
 	const distinct: ArchitectureModel[] = [];
@@ -198,7 +199,9 @@ function playbackBeats(walk: Walk, readings: ArchitectureModel[]) {
 			diagnostics,
 		};
 	});
-	return { ...(multiple ? { targets: distinct.slice(1) } : {}), beats };
+	return multiple
+		? { beats, targets: distinct.slice(1), sourceState: source.selectedState?.id ?? null }
+		: { beats };
 }
 /**
  * Keep the narrative address distinct from a target that can predate its definition.

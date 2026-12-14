@@ -14,6 +14,7 @@ interface ServerCliInput {
 	 */
 	readonly vault?: string | undefined;
 	readonly args: readonly string[];
+	readonly timeout?: number;
 	readonly input: string | undefined;
 	/**
 	 * Anything else this one invocation's environment has to carry.
@@ -45,7 +46,7 @@ export function runServerCli(options: ServerCliInput): ServerCliResult {
 	const result = spawnSync(join(options.repoRoot, "bin/archboard"), options.args, {
 		cwd: holderOf(options.vault ?? options.server.vault),
 		input: options.input,
-		timeout: TEST_VAULT_CLI_TIMEOUT_MS,
+		timeout: options.timeout ?? TEST_VAULT_CLI_TIMEOUT_MS,
 		killSignal: "SIGKILL",
 		env: {
 			...process.env,
