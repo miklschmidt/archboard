@@ -133,7 +133,9 @@ The code check performs static file analysis only. It never runs the system, so 
 
 ## Terraform nested blocks and whole-resource parts
 
-Parts and anchors can bind a unique depth-1 named nested block inside a Terraform `resource` with `<resource_address>.<block_type>["<name>"]`, such as `azurerm_application_gateway.ingress.http_listener["device-https"]`.
+A part or anchor can name a block directly inside a Terraform `resource`. Use `<resource_address>.<block_type>["<name>"]`.
+
+For example, bind the optional listener below to `azurerm_application_gateway.ingress.http_listener["device-https"]`. The binding covers the whole declaration, including the line that switches the listener on or off.
 
 ```hcl title="infra/gateway.tf"
 resource "azurerm_application_gateway" "ingress" {
@@ -144,27 +146,31 @@ resource "azurerm_application_gateway" "ingress" {
     }
   }
 
-  request_routing_rule {
-    name               = "device"
-    http_listener_name = "device-https"
+  dynamic "request_routing_rule" {
+    for_each = var.enable_device_listener ? [1] : []
+    content {
+      name               = "device"
+      http_listener_name = "device-https"
+    }
   }
 }
 ```
 
-How the code check resolves each nested block case:
+| What the check finds                                                                                     | Result                                                                                                                                                                         |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A unique literal `name`                                                                                  | Binds the named block.                                                                                                                                                         |
+| A unique literal `name` in `dynamic` → `content`                                                         | Binds even when `for_each` produces no instances.                                                                                                                              |
+| Two blocks of the same type and name in one resource                                                     | Reports the ambiguity as [`BINDING_SYMBOL_MISSING`](../reference/findings/#binding-symbol-missing) or [`ANCHOR_SYMBOL_MISSING`](../reference/findings/#anchor-symbol-missing). |
+| A computed name, a `dynamic` block without a literal name, or a remote resource known only from `--plan` | Skips unmatched selectors as [`expression-not-followed`](../reference/findings/#expression-not-followed) without reading `constant_value`.                                     |
 
-| Nested block case                                                                                        | Code check behavior                                                                                                                                                                              |
-| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Plain nested block with a unique literal `name`                                                          | Binds that block as `<resource_address>.<block_type>["<name>"]`.                                                                                                                                 |
-| `dynamic` block with a unique literal `name` in `content`                                                | Binds the entire `dynamic` declaration, including `for_each`, even when it produces no instances.                                                                                                |
-| Duplicate literal `name` of the same block type in one resource                                          | Emits no definition and warns [`BINDING_SYMBOL_MISSING`](../reference/findings/#binding-symbol-missing) or [`ANCHOR_SYMBOL_MISSING`](../reference/findings/#anchor-symbol-missing) as ambiguous. |
-| `dynamic` block without a literal `name` in `content`, computed `name`, or `--plan`-only remote resource | Unmatched nested selectors skip as [`expression-not-followed`](../reference/findings/#expression-not-followed) without reading `constant_value`.                                                 |
+### Which block to cite
 
-Three rules apply when modeling a resource with nested parts:
+The routing rule names the listener directly, so `request_routing_rule["device"]` can anchor the listener’s relationship. This link between siblings supports the anchor without producing `configured-path` evidence. Citing the enclosing gateway or an unrelated sibling triggers [`ANCHOR_MISMATCH`](../reference/findings/#anchor-mismatch).
 
-- **Sibling anchors.** A 1-hop intra-resource sibling block linked by literal `name` (such as `request_routing_rule["device"]` citing `http_listener_name = "device-https"`) supports anchors without emitting `configured-path` evidence. Citing the whole enclosing resource instead warns [`ANCHOR_MISMATCH`](../reference/findings/#anchor-mismatch).
-- **Not a runner.** A nested-block binding is not a runner. Bind runners to top-level resources, workloads, or services.
-- **Whole-resource child part.** When a Terraform resource, Kubernetes workload, or Compose service is modeled as a container with parts inside it, at most one direct child may share its parent container's infrastructure address without triggering [`BINDING_SHARED`](../reference/findings/#binding-shared). That child owns unallocated whole-resource references.
+### Which part owns the resource
+
+- **Runners** bind to top-level resources, workloads, or services. A nested block cannot serve as a runner.
+- **Whole-resource references** belong to the direct child that shares its container’s infrastructure address, unless a more specific binding applies. Only one child can share that address. A second triggers [`BINDING_SHARED`](../reference/findings/#binding-shared). This rule applies to Terraform resources, Kubernetes workloads, and Compose services.
 
 ## Mapping multiple repositories
 

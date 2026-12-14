@@ -187,7 +187,7 @@ The six evidence kinds are:
 - `build-dependency`: a package, workspace, or build-graph requirement.
 - `provisioning`: infrastructure provisioning of one part by another.
 
-An anchor can cite a symbol defined in the bound code of either end or one of its parts, or an infrastructure declaration that joins the ends:
+An anchor can cite a symbol defined in the bound code of either end or one of its parts, or an infrastructure declaration that joins the ends.
 
 - A listed Terraform join supports the anchor when one instance matches both ends under the provider's endpoint roles.
 - An unlisted infrastructure declaration supports the anchor when one instance reaches the bound code of both ends through its references.
@@ -225,10 +225,10 @@ The exception uses these stated paths and symbols:
 - Kubernetes: A YAML file with a `Kind/name` symbol, including objects such as ConfigMap and Secret.
 - Compose: `compose.yaml`, `compose.yml`, `docker-compose.yaml`, `docker-compose.yml`, or one of their `.override` files, with a service symbol such as `services.web`.
 - Terraform and OpenTofu: A `.tf` or `.tofu` file or root module directory with a resource, data, ephemeral, module-call, or depth-1 named resource nested-block address (`<resource_address>.<block_type>["<name>"]`, such as `azurerm_application_gateway.ingress.http_listener["device-https"]`).
-  - **Modules and instance keys:** Nested modules and instance keys, such as `module.api[0].aws_lambda_function.web["blue"]` or `module.api[0].azurerm_application_gateway.ingress["blue"].http_listener["device-https"]`, normalize by position and receive the exception too. Bind a nested block inside a local module from the calling root module with its module-qualified address rather than by the local module file alone.
-  - **Dynamic blocks:** For a `dynamic` block, use its static label and the literal `name` in `content` to bind the whole declaration, including `for_each`, even when it produces no instances. Without a literal `name` in `content`, unmatched nested selectors skip as `expression-not-followed`.
-  - **Block names and indices:** Quoted block names may hold dots, spaces, slashes, or escapes; numeric indices on nested blocks (such as `http_listener[0]`) are rejected.
-  - **Not a runner:** A nested-block binding is not a runner; bind runners to top-level resources, workloads, or services.
+  - **Modules and instance keys.** Nested modules and instance keys, such as `module.api[0].aws_lambda_function.web["blue"]` or `module.api[0].azurerm_application_gateway.ingress["blue"].http_listener["device-https"]`, normalize by position and receive the exception too. Bind a nested block inside a local module from the calling root module with its module-qualified address rather than by the local module file alone.
+  - **Dynamic blocks.** For a `dynamic` block, use its static label and the literal `name` in `content` to bind the whole declaration, including `for_each`, even when it produces no instances. Without a literal `name` in `content`, unmatched nested selectors skip as `expression-not-followed`.
+  - **Block names and indices.** Quoted block names may hold dots, spaces, slashes, or escapes. Numeric indices on nested blocks (such as `http_listener[0]`) are rejected.
+  - **Runners.** Bind runners to top-level resources, workloads, or services. Nested blocks cannot serve as runners.
 - Whole-resource child part: When a Terraform resource, Kubernetes workload, or Compose service is a container with parts inside it, at most one direct child may bind that same infrastructure address without triggering `BINDING_SHARED`. That lets whole-resource relationships satisfy `RELATIONSHIP_ON_CONTAINER`, and code-check ownership prefers that deeper child for unallocated resource references. A second sibling sharing the address still warns `BINDING_SHARED`.
 
 In a directory, a code symbol such as `order_service.start` has the same form as a Terraform address.
