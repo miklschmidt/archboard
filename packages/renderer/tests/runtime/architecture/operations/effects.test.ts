@@ -163,6 +163,39 @@ describe("a line's ends say its effect", () => {
 		expect(outside(query)).not.toContain("<line ");
 	});
 
+	test("each mutation tip gets one imprint and glow even when clients share the arrowhead", async () => {
+		const clients = ["one", "two", "three", "four"];
+		const { svg } = await drawn(
+			orderedFixture({
+				nodes: ["server", ...clients].map((id, index) => ({
+					id,
+					name: index ? `Client ${index}` : "Server",
+					kind: "external",
+				})),
+				edges: clients.map((id) => ({
+					id: `e-${id}`,
+					from: id,
+					to: "server",
+					kind: "http",
+					effect: "mutation",
+					label: "Submit",
+				})),
+			}),
+		);
+		const tips = new Map<string, string[]>();
+		for (const id of clients) {
+			const markup = outside(lineOf(svg, `e-${id}`).markup);
+			const tip = pointsOf(/<path class="ab-halo" d="([^"]*)"/u.exec(markup)![1]!).at(-1)!;
+			const key = JSON.stringify(tip);
+			tips.set(key, [...(tips.get(key) ?? []), ...(markup.match(/<line [^>]*\/>/gu) ?? [])]);
+		}
+		expect(tips.size).toBeLessThan(clients.length);
+		for (const marks of tips.values()) {
+			expect(marks).toHaveLength(2);
+			expect(marks.filter((mark) => mark.includes("filter:blur("))).toHaveLength(1);
+		}
+	});
+
 	test("a mutation's imprint lies wholly in front of its target's edge, on a glow in its ink", async () => {
 		const { markup } = lineOf((await drawn(LINES)).svg, "write");
 		// The halo runs to the tip, which touches the target's edge.

@@ -114,7 +114,7 @@ fn on_line(a: &Run, b: &Run) -> bool {
 
 /// Whether two routes can share their ink: relationships of one kind and one
 /// effect, so the trunk draws one ink and one dash.
-fn one_ink(a: &Edge, b: &Edge) -> bool {
+pub(super) fn one_ink(a: &Edge, b: &Edge) -> bool {
     a.edge.kind == b.edge.kind && a.edge.effect == b.edge.effect
 }
 
@@ -124,7 +124,7 @@ fn same_ink(edges: &[Edge], a: &Run, b: &Run) -> bool {
 }
 
 /// Whether one route draws the ink it shares with another: the heavier, then the earlier.
-fn outranks(edges: &[Edge], a: usize, b: usize) -> bool {
+pub(super) fn outranks(edges: &[Edge], a: usize, b: usize) -> bool {
     let difference = weight(edges[a].edge.emphasis) - weight(edges[b].edge.emphasis);
     difference > 0.0 || (difference == 0.0 && a < b)
 }
