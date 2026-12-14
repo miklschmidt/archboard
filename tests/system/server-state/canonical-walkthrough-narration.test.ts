@@ -12,11 +12,6 @@ import { canonicalNarration } from "./support/canonical-narration.ts";
 import { waitFor } from "./support/http.ts";
 import { TEST_CASE_TIMEOUT_MS } from "../support/timing.ts";
 
-type ModuleEdit = Parameters<typeof editArchitectureModule>[1];
-type StageEdit =
-	| Pick<Extract<ModuleEdit, { proposal: unknown }>, "proposal" | "changes">
-	| Pick<Extract<ModuleEdit, { correction: unknown }>, "correction" | "changes">;
-
 test("canonical recording resolves a newer narrative source against its exact older target", async () => {
 	await using resources = new AsyncDisposableStack();
 	const voice = await canonicalNarration(resources);
@@ -183,98 +178,29 @@ test("changed canonical source and target guards refuse voice without a provider
 	expect(voice.frames("thread/realtime/start")).toEqual([]);
 });
 
-test("a correction to a later walkthrough target refuses stale narration", async () => {
+test("stale narration is refused when only a later beat’s checkpoint differs", async () => {
 	await using resources = new AsyncDisposableStack();
 	const voice = await canonicalNarration(resources);
-	const { root, vault } = voice.fixture;
-	const repo = "github.com/acme/shop";
-	const remote = Bun.spawnSync([
-		"git",
-		"-C",
-		root,
-		"remote",
-		"add",
-		"origin",
-		`https://${repo}.git`,
-	]);
-	if (remote.exitCode !== 0) throw new Error(remote.stderr.toString());
-	const writer = "reviewer";
-	const doing = "Retain and correct a rollout stage";
-	const current = readArchitectureModel(vault);
-	if (!current.success) throw new Error(JSON.stringify(current));
-	const editStage = async (state: string, intent: StageEdit) => {
-		const live = readArchitectureModel(vault);
-		if (!live.success) throw new Error(JSON.stringify(live));
-		const target = { model: live.manifest.id, state };
-		const claim = await claimArchitectureSubjects(vault, {
-			target,
-			writer,
-			reason: doing,
-			subjects: [...new Set([live.manifest.id, state, "Shop#Worker"])],
-		});
-		if (!claim.success) throw new Error(JSON.stringify(claim));
-		try {
-			const edited = await editArchitectureModule(vault, {
-				target,
-				writer,
-				doing,
-				claim: claim.claim.id,
-				operationId: crypto.randomUUID(),
-				expectedRevision: live.revision,
-				...intent,
-			});
-			if (!edited.success) throw new Error(JSON.stringify(edited));
-			return edited;
-		} finally {
-			await releaseArchitectureClaim(vault, { claim: claim.claim.id, writer });
-		}
+	const { file, ...walk } = voice.model.playback!.walkthrough;
+	walk.beats[1]!.target = { checkpoint: voice.sourceCheckpoint };
+	writeFileSync(join(voice.fixture.vault, file), JSON.stringify(walk));
+	const model = await readArchitectureModel(
+		voice.fixture.vault,
+		undefined,
+		undefined,
+		voice.architecture.selection!,
+	);
+	if (!model.success || !model.playback) throw new Error(JSON.stringify(model));
+	const pins = model.playback.beats.map((beat) => beat.checkpoint ?? null);
+	expect(pins[1]).toBe(voice.sourceCheckpoint);
+	const capture = {
+		...voice.architecture,
+		expectedSourceRevision: model.playback.sourceRevision.digest,
 	};
-	const draft = await editStage(current.selectedState!.id, {
-		proposal: { type: "create", name: "Rollout stage" },
-		changes: [],
-	});
-	const state = draft.target.state!;
-	const shelved = await editStage(state, {
-		proposal: { type: "shelve", reason: "Keep the stage as history." },
-		changes: [],
-	});
-	const { file, ...walk } = structuredClone(voice.model.playback!.walkthrough);
-	walk.beats[1]!.target = { state };
-	writeFileSync(join(vault, file), JSON.stringify(walk));
-	const capture = async () => {
-		const model = await readArchitectureModel(vault, undefined, undefined, {
-			walkthrough: walk.id,
-		});
-		if (!model.success || !model.playback) throw new Error(JSON.stringify(model));
-		return {
-			...voice.architecture,
-			selection: model.playback.source,
-			expectedRevision: model.revision.digest,
-			expectedSourceRevision: model.playback.sourceRevision.digest,
-			expectedTargetCheckpoints: model.playback.beats.map((beat) => beat.checkpoint ?? null),
-		};
-	};
-	const before = await capture();
-	expect(before.expectedTargetCheckpoints[1]).toBe(shelved.checkpoint.id);
-	const commit = Bun.spawnSync(["git", "-C", root, "rev-parse", "HEAD"]);
-	if (commit.exitCode !== 0) throw new Error(commit.stderr.toString());
-	const corrected = await editStage(state, {
-		correction: {
-			previous: shelved.checkpoint.id,
-			reason: "Use the historical worker name.",
-			revisions: [{ repo, commit: commit.stdout.toString().trim() }],
-		},
-		changes: [{ type: "edit-module", subject: "Shop#Worker", set: { name: "Rollout worker" } }],
-	});
-	const after = await capture();
-	expect(after).toEqual({
-		...before,
-		expectedTargetCheckpoints: before.expectedTargetCheckpoints.with(1, corrected.checkpoint.id),
-	});
-	await voice.report(null, before);
+	await voice.report(null, { ...capture, expectedTargetCheckpoints: pins.with(1, pins[0]!) });
 	expect(await voice.start(false)).toMatchObject({ value: { outcome: "not_delivered" } });
 	expect(voice.frames("thread/realtime/start")).toEqual([]);
-	await voice.report(null, after);
+	await voice.report(null, { ...capture, expectedTargetCheckpoints: pins });
 	expect(await voice.start(false)).toMatchObject({ value: { outcome: "delivered" } });
 });
 

@@ -81,4 +81,4 @@ async function retainCurrent(vault: string, operationId: string) {
 	return retained;
 }
 
-export { captureCanonicalWalkthrough };
+export { captureCanonicalWalkthrough, retainCurrent };

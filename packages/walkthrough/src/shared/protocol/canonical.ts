@@ -14,14 +14,18 @@ function canonicalReadingProblems(model: CanonicalModel): string[] {
 		checkpoint.revision.digest !== model.revision.digest
 	)
 		return ["Canonical playback revisions disagree."];
-	return targetProblems(model, playback);
+	return readyBeatProblems(model, playback);
 }
 /**
  * Require each recorded beat to be available in the pinned reading.
+ * @param model The first target and recording envelope.
  * @param playback The resolved narrative.
  * @returns Beat contract failures.
  */
-function readyBeatProblems(playback: NonNullable<CanonicalModel["playback"]>): string[] {
+function readyBeatProblems(
+	model: CanonicalModel,
+	playback: NonNullable<CanonicalModel["playback"]>,
+): string[] {
 	if (playback.beats.length !== playback.walkthrough.beats.length)
 		return ["Canonical beat readiness is incomplete."];
 	const unavailable = playback.beats.some(
@@ -30,7 +34,17 @@ function readyBeatProblems(playback: NonNullable<CanonicalModel["playback"]>): s
 			beat.status !== "ready" ||
 			beat.diagnostics.length > 0,
 	);
-	return unavailable ? ["Every recorded beat must be available in the captured reading."] : [];
+	if (unavailable) return ["Every recorded beat must be available in the captured reading."];
+	if (!playback.walkthrough.beats.some((beat) => beat.target !== undefined)) return [];
+	const targets = [model, ...(playback.targets ?? [])];
+	const pinned = playback.beats.every((beat, index) => {
+		const target = targets[beat.target ?? -1];
+		const selector = playback.walkthrough.beats[index]!.target ?? playback.walkthrough.target;
+		return (
+			target?.manifest.id === model.manifest.id && matchesPin(target, beat.checkpoint, selector)
+		);
+	});
+	return pinned ? [] : ["Every recorded walkthrough target needs its exact checkpoint."];
 }
 /**
  * Decode a recording input through the shared model authority.
@@ -44,26 +58,6 @@ function canonicalRecordingModel(input: CanonicalModel): CanonicalModel {
 	return model;
 }
 export { canonicalReadingProblems, canonicalRecordingModel };
-
-/**
- * Verify the checkpoint behind every beat before voice or offline replay begins.
- * @param model The first target and recording envelope.
- * @param playback The authored beats and their captured readings.
- * @returns A failure if a beat cannot be replayed as recorded.
- */
-function targetProblems(model: CanonicalModel, playback: NonNullable<CanonicalModel["playback"]>) {
-	const issues = readyBeatProblems(playback);
-	if (issues.length || !playback.walkthrough.beats.some((beat) => beat.target !== undefined))
-		return issues;
-	const targets = [model, ...(playback.targets ?? [])];
-	const pinned = playback.beats.every((beat, index) => {
-		const authored = playback.walkthrough.beats[index]!;
-		const target = targets[beat.target ?? -1];
-		if (!target || target.manifest.id !== model.manifest.id) return false;
-		return matchesPin(target, beat.checkpoint, authored.target ?? playback.walkthrough.target);
-	});
-	return pinned ? [] : ["Every recorded walkthrough target needs its exact checkpoint."];
-}
 
 /**
  * Verify the retained model and the authored checkpoint when the beat names one.

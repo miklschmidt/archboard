@@ -9,8 +9,8 @@ import { readCurrentModel, failure } from "#runtime/canonical/read/operations/mo
 import { readSelectedState, withComparison } from "#runtime/canonical/proposals/operations/read.ts";
 import { readingDiagnostics } from "#runtime/canonical/read/operations/reading-readiness.ts";
 import { historyResult } from "#runtime/canonical/history/retained-reading/operations/result.ts";
-
 import { retainedWalkthroughTargets } from "#runtime/canonical/history/retained-reading/operations/walkthrough-targets.ts";
+
 type Selection = z.infer<typeof StateSelectionSchema>;
 type Walk = ArchitectureModel["walkthroughs"][number];
 /**
@@ -53,6 +53,7 @@ async function beatReadings(
 	selection: Selection,
 ) {
 	const targets = new Map<string, Promise<ArchitectureModelRead>>();
+	const isCurrent = source.selectedState?.lifecycle === "current";
 	const overrides = walk.beats.some((beat) => beat.target !== undefined);
 	if (selection.checkpoint !== undefined && !overrides) return walk.beats.map(() => source);
 	const retained =
@@ -63,14 +64,10 @@ async function beatReadings(
 	 * @returns The selected architecture.
 	 */
 	const resolve = async (target: Walk["target"]) => {
-		if ("checkpoint" in target)
-			return readSelectedState(vault, undefined, undefined, {
-				state: target.checkpoint,
-				compare: false,
-			});
-		if (retained) return retained(target.state);
-		if (target.state === "current" && source.selectedState?.lifecycle === "current") return source;
-		return readSelectedState(vault, undefined, undefined, { state: target.state, compare: false });
+		if ("state" in target && retained) return retained(target.state);
+		const state = "checkpoint" in target ? target.checkpoint : target.state;
+		if (state === "current" && isCurrent) return source;
+		return readSelectedState(vault, undefined, undefined, { state, compare: false });
 	};
 	return Promise.all(
 		walk.beats.map((beat) => {
@@ -153,15 +150,6 @@ function attachPlayback(
 }
 
 /**
- * A retained checkpoint identifies one target. Live states share the catalogue revision.
- * @param model The resolved reading.
- * @returns Its capture key.
- */
-function targetKey(model: ArchitectureModel) {
-	return model.checkpoint?.id ?? model.selectedState?.id;
-}
-
-/**
  * Validate one beat against the reading that resolves its target.
  * @param model The resolved reading or its refusal.
  * @param walk The authored narrative.
@@ -185,18 +173,24 @@ function beatDiagnostics(model: ArchitectureModelRead, walk: Walk, beat: Walk["b
  * @returns Shared target readings and readiness in narrative order.
  */
 function playbackBeats(walk: Walk, readings: ArchitectureModel[]) {
-	const keys = [...new Set(readings.map(targetKey))];
-	const distinct = keys.map((key) => readings.find((model) => targetKey(model) === key)!);
+	const keys = readings.map((model) => model.checkpoint?.id ?? model.selectedState?.id);
+	const indices = new Map<string | undefined, number>();
+	const distinct: ArchitectureModel[] = [];
+	for (const [index, key] of keys.entries()) {
+		if (indices.has(key)) continue;
+		indices.set(key, distinct.length);
+		distinct.push(readings[index]!);
+	}
 	const multiple = walk.beats.some((beat) => beat.target !== undefined);
 	const beats = walk.beats.map((beat, index) => {
 		const current = readings[index]!;
 		const previous = readings[index - 1];
-		const at = keys.indexOf(targetKey(current));
-		const compare = previous && targetKey(previous) !== targetKey(current);
+		const key = keys[index];
+		const compare = previous && keys[index - 1] !== key;
 		const diagnostics = beatDiagnostics(current, walk, beat);
 		return {
 			id: beat.id,
-			...(multiple ? { target: at, checkpoint: current.checkpoint?.id } : {}),
+			...(multiple ? { target: indices.get(key), checkpoint: current.checkpoint?.id } : {}),
 			...(compare
 				? { comparison: withComparison({ ...current }, "explicit", previous, []).comparison }
 				: {}),

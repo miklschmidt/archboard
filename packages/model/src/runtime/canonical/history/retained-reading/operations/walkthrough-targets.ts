@@ -102,55 +102,30 @@ async function captureWalkthroughPins(
 	source: ArchitectureModel,
 	captured: CapturedInputs,
 	request: Capture,
-	dependencies: string[] = [],
+	dependencies?: string[],
 ) {
 	const selectors = stageSelectors(source);
-	const walkthroughPins = selectors.size
-		? await pinStages(vault, source, captured, request, selectors)
-		: [];
-	const narrativeDependencies = [
-		...new Set([...dependencies, ...walkthroughPins.flatMap((pin) => pin.checkpoint ?? [])]),
-	];
-	return {
-		...(walkthroughPins.length ? { walkthroughPins } : {}),
-		...(narrativeDependencies.length ? { narrativeDependencies } : {}),
-	};
-}
-
-/**
- * Sign only one reading per state, including when a name and ID select the same state.
- * @param vault The addressed vault.
- * @param source The narrative source.
- * @param captured The reconciled inputs.
- * @param request The writer's intent.
- * @param selectors All states used by staged walks.
- * @returns One pin per selector.
- */
-async function pinStages(
-	vault: string,
-	source: ArchitectureModel,
-	captured: CapturedInputs,
-	request: Capture,
-	selectors: Set<string>,
-) {
+	if (!selectors.size) return { narrativeDependencies: dependencies };
 	const context = await archiveContext(vault);
 	const catalogue = await stageCatalogue(context, captured, source);
+	// Aliases share a signed checkpoint. Null denotes the enclosing checkpoint.
 	const pins = new Map<string | undefined, string | null>([[source.selectedState?.id, null]]);
-	const result = [];
+	const walkthroughPins = [];
 	for (const selector of selectors) {
 		// oxlint-disable-next-line no-await-in-loop -- aliases share one signed checkpoint
 		const stage = await stageReading(context, catalogue, selector);
-		if (!stage?.selectedState) continue;
-		const id = stage.selectedState.id;
-		let checkpoint = pins.get(id);
-		if (checkpoint === undefined) {
-			// oxlint-disable-next-line no-await-in-loop -- sign each selected state once
-			checkpoint = await stageCheckpoint(vault, stage, request);
-			pins.set(id, checkpoint);
-		}
-		result.push({ selector, checkpoint });
+		if (!stage) continue;
+		// oxlint-disable-next-line no-await-in-loop -- sign each selected state once
+		const checkpoint = await stageCheckpoint(vault, stage, request, pins);
+		walkthroughPins.push({ selector, checkpoint });
 	}
-	return result;
+	const narrativeDependencies = [
+		...new Set([
+			...(dependencies ?? []),
+			...walkthroughPins.flatMap((pin) => pin.checkpoint ?? []),
+		]),
+	];
+	return { walkthroughPins, narrativeDependencies };
 }
 
 /**
@@ -196,7 +171,7 @@ async function stageReading(
 ) {
 	try {
 		const result = await resolveState(context, catalogue, selector);
-		return result.success ? result : undefined;
+		return result.success && result.selectedState ? result : undefined;
 	} catch (error) {
 		if (
 			error instanceof ArchiveError &&
@@ -212,22 +187,34 @@ async function stageReading(
  * @param vault The addressed vault.
  * @param stage The resolved target.
  * @param request The enclosing operation.
+ * @param pins The stages already signed for this narrative.
  * @returns Its retained identity.
  */
-async function stageCheckpoint(vault: string, stage: ArchitectureModel, request: Capture) {
-	if (stage.checkpoint) return stage.checkpoint.id;
+async function stageCheckpoint(
+	vault: string,
+	stage: ArchitectureModel,
+	request: Capture,
+	pins: Map<string | undefined, string | null>,
+) {
+	const state = stage.selectedState!;
+	const known = pins.get(state.id);
+	if (known !== undefined) return known;
 	const { retainBaseline } = await import("#runtime/canonical/proposals/operations/candidate.ts");
-	return retainBaseline(
-		vault,
-		{
-			writer: request.writer,
-			doing: request.doing,
-			operationId: `${request.operationId}:stage:${stage.selectedState!.id}`,
-			expectedRevision: stage.revision,
-		},
-		stage,
-		stage.selectedState!,
-	);
+	const checkpoint =
+		stage.checkpoint?.id ??
+		(await retainBaseline(
+			vault,
+			{
+				writer: request.writer,
+				doing: request.doing,
+				operationId: `${request.operationId}:stage:${state.id}`,
+				expectedRevision: stage.revision,
+			},
+			stage,
+			state,
+		));
+	pins.set(state.id, checkpoint);
+	return checkpoint;
 }
 
 /**

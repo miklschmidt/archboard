@@ -17,10 +17,12 @@ import {
 afterEach(disposeFixtures);
 
 test.each(["adopt", "shelve"] as const)(
-	"staged walkthroughs reopen the state completed by %s and its preceding Current",
+	"the %s checkpoint pins the prior Current, the proposal and its successor",
 	async (type) => {
 		const { vault } = fixture();
-		const created = await proposal(vault, "Queued routing");
+		const queued = await proposal(vault, "Queued routing");
+		const retry = await proposal(vault, "Retry routing", queued.target.state!);
+		const stages = ["Current", "Queued routing", "Retry routing"];
 		const walkthrough = await editArchitectureModule(vault, {
 			...(await request(vault)),
 			changes: [
@@ -29,97 +31,51 @@ test.each(["adopt", "shelve"] as const)(
 					walkthrough: {
 						name: "Rollout",
 						target: { state: "Current" },
-						beats: [
-							{
-								title: "Built",
-								narrative: "The original route.",
-								reading: { grammar: "architecture" },
-							},
-							{
-								title: "Queued",
-								narrative: "The queued route.",
-								target: { state: "Queued routing" },
-								reading: { grammar: "architecture" },
-							},
-						],
+						beats: stages.map((state) => ({
+							title: state,
+							narrative: "Requests at " + state,
+							target: { state },
+							reading: { grammar: "architecture" as const },
+						})),
 					},
 				},
 			],
 		});
 		if (!walkthrough.success) throw new Error(JSON.stringify(walkthrough));
 		const completed = await editArchitectureModule(vault, {
-			...(await request(vault, created.target.state)),
+			...(await request(vault, queued.target.state)),
 			proposal: { type, reason: "Record the decision on the queued route." },
 			changes: [],
 		});
 		if (!completed.success) throw new Error(JSON.stringify(completed));
-		const playback = await readArchitectureModel(vault, undefined, undefined, {
-			checkpoint: completed.checkpoint.id,
-			walkthrough: "Rollout",
-			shared: true,
-		});
-		expect(playback).toMatchObject({
+		expect(
+			await readArchitectureModel(vault, undefined, undefined, {
+				checkpoint: completed.checkpoint.id,
+				walkthrough: "Rollout",
+				shared: true,
+			}),
+		).toMatchObject({
 			success: true,
 			selectedState: { id: "Current" },
 			playback: {
-				targets: [{ selectedState: { id: created.target.state } }],
-				beats: [{ status: "ready" }, { status: "ready", checkpoint: completed.checkpoint.id }],
+				targets: [
+					{
+						selectedState: {
+							id: queued.target.state,
+							lifecycle: type === "shelve" ? "shelved" : "historical",
+						},
+					},
+					{ selectedState: { id: retry.target.state } },
+				],
+				beats: [
+					{ status: "ready" },
+					{ status: "ready", checkpoint: completed.checkpoint.id },
+					{ status: "ready" },
+				],
 			},
 		});
 	},
 );
-
-test("shelving pins a walkthrough stage that follows the shelved proposal", async () => {
-	const { vault } = fixture();
-	const walkthrough = await editArchitectureModule(vault, {
-		...(await request(vault)),
-		changes: [
-			{
-				type: "add-walkthrough",
-				walkthrough: {
-					name: "Rollout",
-					target: { state: "Queued routing" },
-					beats: [
-						{
-							title: "Queue",
-							narrative: "Queue requests before dispatch.",
-							reading: { grammar: "architecture" },
-						},
-						{
-							title: "Retry",
-							narrative: "Retry requests from the queue.",
-							target: { state: "Retry routing" },
-							reading: { grammar: "architecture" },
-						},
-					],
-				},
-			},
-		],
-	});
-	if (!walkthrough.success) throw new Error(JSON.stringify(walkthrough));
-	const queued = await proposal(vault, "Queued routing");
-	const retry = await proposal(vault, "Retry routing", queued.target.state!);
-	const shelved = await editArchitectureModule(vault, {
-		...(await request(vault, queued.target.state)),
-		proposal: { type: "shelve", reason: "Park the queue design." },
-		changes: [],
-	});
-	if (!shelved.success) throw new Error(JSON.stringify(shelved));
-	expect(
-		await readArchitectureModel(vault, undefined, undefined, {
-			checkpoint: shelved.checkpoint.id,
-			walkthrough: "Rollout",
-			shared: true,
-		}),
-	).toMatchObject({
-		success: true,
-		selectedState: { id: queued.target.state, lifecycle: "shelved" },
-		playback: {
-			targets: [{ selectedState: { id: retry.target.state } }],
-			beats: [{ status: "ready", checkpoint: shelved.checkpoint.id }, { status: "ready" }],
-		},
-	});
-});
 
 test("adoption installs the settled complete draft and retains both lasting states with one lifecycle event", async () => {
 	const { vault } = fixture();
