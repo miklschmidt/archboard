@@ -1,15 +1,15 @@
-import type { ArchitectureModel } from "#shared/canonical-contracts/schemas/model.ts";
+import type {
+	ArchitectureModel,
+	ArchitectureCheckpointRequest,
+} from "#shared/canonical-contracts/schemas/model.ts";
 import {
 	ArchiveError,
 	archiveContext,
+	readRecord,
 	type ArchiveContext,
 } from "#runtime/canonical/archive/store/model-archive.ts";
-import {
-	completedCatalogue,
-	modelRecords,
-	stateCatalogue,
-} from "#runtime/canonical/history/retained-reading/operations/states.ts";
-import { stateMetadata } from "#runtime/canonical/proposals/operations/read.ts";
+import { decodeModel } from "#runtime/canonical/read/operations/model-read.ts";
+import { resolveState, requireModel } from "#runtime/canonical/proposals/operations/read.ts";
 import { exactReading } from "#runtime/canonical/history/retained-reading/operations/read.ts";
 
 /**
@@ -59,63 +59,156 @@ async function walkthroughDependencies(
 export { walkthroughDependencies, walkthroughCheckpoints };
 
 /**
- * A draft is its retained patch and immutable baseline. Current is the rest of the inputs.
- * A later edit to another draft does not change either reading.
+ * A staged narrative needs the states its beats actually use, including the default.
  * @param model The narrative source.
- * @param state The resolved state identity.
- * @returns A predicate for a checkpoint of exactly those inputs.
+ * @returns Each distinct state selector in authored order.
  */
-function sameInputs(model: ArchitectureModel, state: string) {
-	const proposal = model.proposals.find((p) => p.id === state);
-	/**
-	 * Which authored files determine the target.
-	 * @param path The vault-relative path.
-	 * @returns Whether this input belongs to the target.
-	 */
-	const relevant = (path: string) =>
-		proposal === undefined
-			? !path.endsWith(".proposal.json")
-			: path === proposal.file || path === ".archboard/config.yaml";
-	/**
-	 * Compare only files owned by the selected reading.
-	 * @param revision A complete catalogue revision.
-	 * @returns The selected fingerprints.
-	 */
-	const files = (revision: ArchitectureModel["revision"]) =>
-		JSON.stringify(revision.files.filter((file) => relevant(file.path)));
-	const expected = files(model.revision);
-	return (revision: ArchitectureModel["revision"]) => files(revision) === expected;
+function stageSelectors(model: ArchitectureModel) {
+	return new Set(
+		model.walkthroughs.flatMap((walk) => {
+			if (!walk.beats.some((beat) => beat.target !== undefined)) return [];
+			return walk.beats.flatMap((beat) => {
+				const target = beat.target ?? walk.target;
+				return "state" in target ? [target.state] : [];
+			});
+		}),
+	);
+}
+
+type CapturedInputs = { inputs: Map<string, Buffer>; revision: ArchitectureModel["revision"] };
+type Capture = Pick<ArchitectureCheckpointRequest, "operationId" | "writer" | "doing">;
+
+/**
+ * Save each stage from the final catalogue. Editing Current can rebase all its drafts,
+ * so their earlier edit receipts do not necessarily describe the stages being saved.
+ * @param vault The addressed vault.
+ * @param source The selected narrative source.
+ * @param captured The final inputs after reconciliation.
+ * @param request The writer's intent.
+ * @param dependencies Explicit checkpoint targets already validated by the caller.
+ * @returns Exact pins, with null for the enclosing checkpoint itself.
+ */
+async function captureWalkthroughPins(
+	vault: string,
+	source: ArchitectureModel,
+	captured: CapturedInputs,
+	request: Capture,
+	dependencies: string[] = [],
+) {
+	const selectors = stageSelectors(source);
+	const walkthroughPins = selectors.size
+		? await pinStages(vault, source, captured, request, selectors)
+		: [];
+	const narrativeDependencies = [
+		...new Set([...dependencies, ...walkthroughPins.flatMap((pin) => pin.checkpoint ?? [])]),
+	];
+	return {
+		...(walkthroughPins.length ? { walkthroughPins } : {}),
+		...(narrativeDependencies.length ? { narrativeDependencies } : {}),
+	};
 }
 
 /**
- * Pin state names within the narrative checkpoint's own ancestry, independent of later edits.
+ * Sign only one reading per state, including when a name and ID select the same state.
+ * @param vault The addressed vault.
+ * @param source The narrative source.
+ * @param captured The reconciled inputs.
+ * @param request The writer's intent.
+ * @param selectors All states used by staged walks.
+ * @returns One pin per selector.
+ */
+async function pinStages(
+	vault: string,
+	source: ArchitectureModel,
+	captured: CapturedInputs,
+	request: Capture,
+	selectors: Set<string>,
+) {
+	const catalogue = requireModel(decodeModel({ ...captured, diagnostics: [] }));
+	const context = await archiveContext(vault);
+	const pins = new Map<string | undefined, string | null>([[source.selectedState?.id, null]]);
+	const result = [];
+	for (const selector of selectors) {
+		// oxlint-disable-next-line no-await-in-loop -- aliases share one signed checkpoint
+		const stage = await stageReading(context, catalogue, selector);
+		if (!stage?.selectedState) continue;
+		const id = stage.selectedState.id;
+		if (!pins.has(id)) {
+			// oxlint-disable-next-line no-await-in-loop -- sign each selected state once
+			const pin = await stageCheckpoint(vault, stage, request);
+			pins.set(id, pin);
+		}
+		result.push({ selector, checkpoint: pins.get(id)! });
+	}
+	return result;
+}
+
+/**
+ * A narrative can be authored before its proposal. Leave unresolved stages to the beat check.
+ * @param context The archive owner.
+ * @param catalogue The reconciled input set.
+ * @param selector One authored state.
+ * @returns An available target or no pin.
+ */
+async function stageReading(
+	context: ArchiveContext,
+	catalogue: ArchitectureModel,
+	selector: string,
+) {
+	try {
+		const result = await resolveState(context, catalogue, selector);
+		return result.success ? result : undefined;
+	} catch (error) {
+		if (
+			error instanceof ArchiveError &&
+			["STATE_NOT_FOUND", "STATE_AMBIGUOUS"].includes(error.code)
+		)
+			return undefined;
+		throw error;
+	}
+}
+
+/**
+ * Reuse exact history or sign the same complete reading used for proposal baselines.
+ * @param vault The addressed vault.
+ * @param stage The resolved target.
+ * @param request The enclosing operation.
+ * @returns Its retained identity.
+ */
+async function stageCheckpoint(vault: string, stage: ArchitectureModel, request: Capture) {
+	if (stage.checkpoint) return stage.checkpoint.id;
+	const { retainBaseline } = await import("#runtime/canonical/proposals/operations/candidate.ts");
+	return retainBaseline(
+		vault,
+		{
+			writer: request.writer,
+			doing: request.doing,
+			operationId: `${request.operationId}:stage:${stage.selectedState!.id}`,
+			expectedRevision: stage.revision,
+		},
+		stage,
+		stage.selectedState!,
+	);
+}
+
+/**
+ * Resolve a state only through the pins signed with this narrative.
  * @param vault The addressed vault.
  * @param source The exact narrative source.
- * @returns A resolver sharing one immutable catalogue across all beats.
+ * @returns The resolver shared across this presentation.
  */
 async function retainedWalkthroughTargets(vault: string, source: ArchitectureModel) {
 	const context = await archiveContext(vault);
-	const records = await modelRecords(context, source.manifest.id, [source.checkpoint!.id]);
-	const catalogue = { ...source, states: stateCatalogue(source, completedCatalogue(records)) };
-	const current = source.manifest.current?.id;
-	const selectedId = source.selectedState?.id;
+	const record = await readRecord(context, source.checkpoint!.id);
+	const pins = record.kind === "checkpoint" ? record.walkthroughPins : undefined;
 	return async (selector: string) => {
-		const state = selector === "current" ? current : selector;
-		if (state === undefined)
-			throw new ArchiveError("STATE_NOT_FOUND", "This walkthrough requires a Current state.");
-		const selected = await stateMetadata(context, catalogue, state);
-		if (selected.id === selectedId) return source;
-		if (selected.checkpoint !== undefined) return exactReading(context, selected.checkpoint);
-		const matches = sameInputs(source, selected.id);
-		const pin = records.find(
-			({ record }) => record.selection?.id === selected.id && matches(record.revision),
-		);
+		const pin = pins?.find((entry) => entry.selector === selector);
 		if (!pin)
 			throw new ArchiveError(
 				"CHECKPOINT_REQUIRED",
-				`Retain the target of ${selected.name} or name its exact checkpoint on the beat.`,
+				`The narrative has no retained target for ${selector}. Retain it again with that stage available.`,
 			);
-		return exactReading(context, pin.id);
+		return pin.checkpoint === null ? source : exactReading(context, pin.checkpoint);
 	};
 }
-export { retainedWalkthroughTargets };
+export { captureWalkthroughPins, retainedWalkthroughTargets };

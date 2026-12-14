@@ -356,8 +356,22 @@ test("exact narrative targets retain their history and unavailable targets never
 
 test("a rollout checks each beat against its target and pins repeated visits across transitions", async () => {
 	const { vault } = fixture();
+	const intent = await structureIntent(vault, [
+		"Shop",
+		"Shop#Gateway",
+		"Shop#Handler",
+		"Shop#Worker",
+		"Shop#Dispatch",
+	]);
+	const draft = await editArchitectureModule(vault, {
+		...intent,
+		proposal: { type: "create", name: "Queued" },
+		changes: [{ type: "remove-module", subject: "Shop#Worker" }],
+	});
+	if (!draft.success) throw new Error(JSON.stringify(draft));
+	await releaseArchitectureClaim(vault, { claim: intent.claim, writer: intent.writer });
 	const reading = { grammar: "architecture", selection: ["Shop#Worker"] };
-	const add = await structureIntent(vault, ["Shop"]);
+	const add = await structureIntent(vault, ["Shop", draft.target.state!]);
 	const made = await editArchitectureModule(
 		vault,
 		architectureModuleEditSchema().parse({
@@ -373,7 +387,7 @@ test("a rollout checks each beat against its target and pins repeated visits acr
 							{
 								title: "Draft",
 								narrative: "The proposed route.",
-								target: { state: "Queued" },
+								target: { state: draft.target.state! },
 								reading,
 							},
 							{
@@ -391,19 +405,6 @@ test("a rollout checks each beat against its target and pins repeated visits acr
 	);
 	if (!made.success) throw new Error(JSON.stringify(made));
 	await releaseArchitectureClaim(vault, { claim: add.claim, writer: add.writer });
-	const intent = await structureIntent(vault, [
-		"Shop",
-		"Shop#Gateway",
-		"Shop#Handler",
-		"Shop#Worker",
-		"Shop#Dispatch",
-	]);
-	const draft = await editArchitectureModule(vault, {
-		...intent,
-		proposal: { type: "create", name: "Queued" },
-		changes: [{ type: "remove-module", subject: "Shop#Worker" }],
-	});
-	if (!draft.success) throw new Error(JSON.stringify(draft));
 	const live = await readArchitectureModel(vault, undefined, undefined, { walkthrough: "Rollout" });
 	if (!live.success || !live.playback) throw new Error(JSON.stringify(live));
 	expect(live.playback.beats.map((beat) => beat.status)).toEqual([
@@ -437,11 +438,14 @@ test("a rollout checks each beat against its target and pins repeated visits acr
 		checkpoint: retained.checkpoint.id,
 	});
 	if (!pinned.success || !pinned.playback) throw new Error(JSON.stringify(pinned));
-	expect(pinned.playback.targets?.map((t) => t.checkpoint?.id)).toEqual([draft.checkpoint.id]);
+	expect(pinned.playback.targets).toHaveLength(1);
+	const stage = pinned.playback.targets![0]!;
+	expect(stage.selectedState?.id).toBe(draft.target.state!);
+	expect(stage.modules.some((module) => module.id === "Shop#Worker")).toBe(false);
 	expect(pinned.playback.beats.map((beat) => beat.checkpoint)).toEqual([
 		retained.checkpoint.id,
-		draft.checkpoint.id,
-		draft.checkpoint.id,
+		stage.checkpoint!.id,
+		stage.checkpoint!.id,
 		retained.checkpoint.id,
 	]);
 });

@@ -30,6 +30,14 @@ const CheckpointRecordSchema = ArchitectureCheckpointSchema.omit({ id: true, pub
 		kind: z.literal("checkpoint"),
 		vault: z.string(),
 		narrativeDependencies: z.array(ArchitectureCheckpointSchema.shape.id).optional(),
+		walkthroughPins: z
+			.array(
+				z.strictObject({
+					selector: z.string(),
+					checkpoint: ArchitectureCheckpointSchema.shape.id.nullable(),
+				}),
+			)
+			.optional(),
 		referenceDependencies: z.array(ArchitectureCheckpointSchema.shape.id).optional(),
 		edit: RecordedModuleEditSchema.optional(),
 		installation: z

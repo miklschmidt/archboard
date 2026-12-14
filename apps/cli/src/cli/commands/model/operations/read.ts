@@ -71,7 +71,7 @@ const modelReadContract = defineCommand({
 			spellings: ["--walkthrough"],
 			value: "required",
 			placeholder: "id|name",
-			description: "Resolve one narrative against one complete revision",
+			description: "Resolve each beat against its selected state or checkpoint",
 		},
 		{
 			kind: "option",

@@ -157,6 +157,7 @@ function checkpointMetadata(
 		confirmed: _confirmed,
 		referenceDependencies: _referenceDependencies,
 		narrativeDependencies: _narrativeDependencies,
+		walkthroughPins: _walkthroughPins,
 		...metadata
 	} = record;
 	return { ...metadata, id, publication };

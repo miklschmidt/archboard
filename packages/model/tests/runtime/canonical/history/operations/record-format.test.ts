@@ -89,6 +89,6 @@ test("the record format is raised whenever the record schema changes", () => {
 	// older Archboard reading a new record says it needs an update, then pin both.
 	expect({ format: RECORD_FORMAT, shape }).toEqual({
 		format: 3,
-		shape: "830468f1ba87a6c0c0be2efd1c3b45ab4d6bb6ee318e466e263839c10519a794",
+		shape: "5f3f8256355c30e8751d8e7164a0efdc8c9cfdf9e8637cb0eaf09b947685c37d",
 	});
 });

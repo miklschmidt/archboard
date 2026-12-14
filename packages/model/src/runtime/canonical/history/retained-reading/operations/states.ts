@@ -43,18 +43,15 @@ function displacedStates(record: Record): States {
  * Read only checkpoint records owned by the addressed vault and model.
  * @param context The addressed archive.
  * @param model The optional model identity guard.
- * @param roots Restrict the catalogue to these immutable histories.
  * @returns Their retained record identities and metadata.
  */
-async function modelRecords(context: ArchiveContext, model?: string, roots?: string[]) {
-	return (await archiveRecords(context, roots ?? (await retainedRoots(context)))).flatMap(
-		({ id, record }) => {
-			if (record.kind !== "checkpoint") return [];
-			if (record.vault !== context.vault) return [];
-			if (model !== undefined && record.model !== model) return [];
-			return [{ id, record }];
-		},
-	);
+async function modelRecords(context: ArchiveContext, model?: string) {
+	return (await archiveRecords(context, await retainedRoots(context))).flatMap(({ id, record }) => {
+		if (record.kind !== "checkpoint") return [];
+		if (record.vault !== context.vault) return [];
+		if (model !== undefined && record.model !== model) return [];
+		return [{ id, record }];
+	});
 }
 
 /**
@@ -64,15 +61,7 @@ async function modelRecords(context: ArchiveContext, model?: string, roots?: str
  * @returns Retained logical states and their exact checkpoints.
  */
 async function retainedStates(context: ArchiveContext, model?: string) {
-	return completedCatalogue(await modelRecords(context, model));
-}
-
-/**
- * Derive names and checkpoints from only the lifecycle events a capture can see.
- * @param records The addressed archive records.
- * @returns The completed states in that history.
- */
-function completedCatalogue(records: Awaited<ReturnType<typeof modelRecords>>) {
+	const records = await modelRecords(context, model);
 	const completed = records.flatMap(({ id, record }) => completedStates(record, id));
 	const previous = records.flatMap(({ record }) => displacedStates(record));
 	const displaced = new Set(previous.map((state) => state.id));
@@ -143,4 +132,4 @@ function stateCatalogue(
 	return [...authored, ...retained.filter((state) => !live.has(state.id))];
 }
 
-export { completedCatalogue, modelRecords, retainedStates, retainedReservations, stateCatalogue };
+export { modelRecords, retainedStates, retainedReservations, stateCatalogue };
