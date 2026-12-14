@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.0](https://github.com/miklschmidt/archboard/compare/v0.7.0...v0.8.0) (2026-12-14)
+
+
+### Features
+
+* **code-intel:** bind Terraform dynamic blocks with literal content names ([#178](https://github.com/miklschmidt/archboard/issues/178)) ([343dd68](https://github.com/miklschmidt/archboard/commit/343dd68a8b9744a848e44acb2021828619e7e0d5))
+* **walkthrough:** let each beat select and compare a state or checkpoint ([#181](https://github.com/miklschmidt/archboard/issues/181)) ([bdc6db8](https://github.com/miklschmidt/archboard/commit/bdc6db8b32821436057484c79bc8a58acafa62ed))
+
+
+### Bug Fixes
+
+* **renderer:** draw the mutation bar once at a shared arrowhead ([#179](https://github.com/miklschmidt/archboard/issues/179)) ([df2e5df](https://github.com/miklschmidt/archboard/commit/df2e5df243a0291ea291c437aa4f074d2010c7e3))
+
 ## [0.7.0](https://github.com/miklschmidt/archboard/compare/v0.6.0...v0.7.0) (2026-11-26)
 
 
