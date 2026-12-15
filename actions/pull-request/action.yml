@@ -43,6 +43,13 @@ inputs:
       `fail` fails the step unless the pull request carries the override label, and `off` does not
       judge. With no proposal there is no plan, so nothing is ever out of plan.
     default: warn
+  unmapped-code-roots:
+    description: >-
+      Repository directories, one per line. Warn on each added file that no module binds or
+      that only a container binds. A proposal that names the container covers the file.
+      Without an explicit proposal, this warning uses Current. Leave empty to disable it.
+      This warning never fails the step.
+    default: ""
   preexisting:
     description: >-
       What modules that the proposal adds, but whose bound code the pull request does not add, do. A
@@ -98,6 +105,7 @@ runs:
         ARCHBOARD_INPUT_REPOS: ${{ inputs.repos }}
         ARCHBOARD_INPUT_STATE: ${{ inputs.state }}
         ARCHBOARD_INPUT_OUT_OF_PLAN: ${{ inputs.out-of-plan }}
+        ARCHBOARD_INPUT_UNMAPPED_CODE_ROOTS: ${{ inputs.unmapped-code-roots }}
         ARCHBOARD_INPUT_PREEXISTING: ${{ inputs.preexisting }}
         ARCHBOARD_INPUT_OVERRIDE_LABEL: ${{ inputs.override-label }}
         ARCHBOARD_INPUT_REPORT_FILE: ${{ inputs.report-file }}

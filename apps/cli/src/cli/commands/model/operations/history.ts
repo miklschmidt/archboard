@@ -47,7 +47,7 @@ const WORDS = {
 			"",
 			"Each changed module lists, in `holds`, the other changed modules bound inside it, because a module bound to a directory changes with each of them. It lists them only when they bind each file that the branch changed in its own binding. A module that holds another is not counted as changed outside the plan.",
 			"",
-			"It also lists, in `unboundFiles`, each changed file that no module is bound to, because no module shows that change. The files of the vault are not listed.",
+			"It also lists, in `unboundFiles`, each changed file that no module is bound to, because no module shows that change. The files of the vault are not listed. Each module reports whether it has parts in `hasParts`. Its `ownFiles` lists changed files outside narrower bindings. Each entry in `ownFiles` and `unboundFiles` has an `added` flag. Edits and renames leave it false.",
 			"",
 			"With a draft selected, it also lists, in `preexisting`, each module that the draft adds and whose bound code the branch does not add. Its code was there at the merge base, or its binding names code that exists nowhere. A picture of the draft marks such a module as added, although the diff shows no new code for it.",
 			"",

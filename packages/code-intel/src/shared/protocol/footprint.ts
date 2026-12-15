@@ -80,6 +80,10 @@ const FootprintPartSchema = BehindPartSchema.extend({
 	 * commits changed in its own binding, else none. None for an unchanged part (TASK-622).
 	 */
 	holds: z.array(z.string()),
+	/** Whether the selected model gives this module children, even if none changed. */
+	hasParts: z.boolean(),
+	/** Changed files inside this binding outside narrower bindings in the repository. */
+	ownFiles: z.array(z.object({ path: z.string(), added: z.boolean() }).strict()),
 	/**
 	 * Whether the range adds source to it: a file inside its binding that the merge base lacks, or,
 	 * for a binding to a declaration that the lens reads, the declaration. A rename moves source and
@@ -134,7 +138,7 @@ const FootprintRepositorySchema = z.discriminatedUnion("status", [
  * shows the change (TASK-621). It lists the commits that changed it, newest first.
  */
 const UnboundFileSchema = z
-	.object({ repo: z.string(), path: z.string(), commits: z.array(z.string()) })
+	.object({ repo: z.string(), path: z.string(), added: z.boolean(), commits: z.array(z.string()) })
 	.strict();
 
 /** What every footprint says, whether or not a proposal was named. */

@@ -29,6 +29,7 @@ beforeAll(async () => {
 			JSON.stringify({
 				schemaVersion: 2,
 				id: `Shop#${id}`,
+				...(id === "Install" ? { parent: "Shop#Wkspace" } : {}),
 				name,
 				kind: "module",
 				order,
@@ -210,7 +211,7 @@ test("canonical locality and branch footprint retain source analysis without a l
 	const flagged = cli([...draft, "--fail-outside"]);
 	expect(flagged.status, flagged.stderr).toBe(0);
 	expect(answer(flagged.stdout)).toMatchObject({
-		unboundFiles: [expect.objectContaining({ path: "docs/notes.md" })],
+		unboundFiles: [expect.objectContaining({ path: "docs/notes.md", added: true })],
 	});
 	expect(flagged.stderr).toContain(
 		"Not bound: 1 changed file that no module is bound to: docs/notes.md.",
@@ -284,7 +285,7 @@ test("a directory module passes the gate only when the modules inside it bind ea
 		const holds = Object.fromEntries(
 			parsed.changedNotNamed.map((part) => [part.subject.name, part.holds]),
 		);
-		return { status: ran.status, stderr: ran.stderr, holds };
+		return { status: ran.status, stderr: ran.stderr, holds, footprint: answer(ran.stdout) };
 	}
 
 	const inner = gate("src/installation.ts");
@@ -296,7 +297,21 @@ test("a directory module passes the gate only when the modules inside it bind ea
 	expect(outer.holds).toEqual({ Workspace: [] });
 	expect(outer.stderr).toContain("Changed outside the draft: Workspace.");
 
-	const both = gate("src/installation.ts", "README.md");
+	const both = gate("src/installation.ts", "README.md", "new-tool.ts");
+	expect(both.footprint).toMatchObject({
+		changedNotNamed: [
+			{
+				hasParts: true,
+				ownFiles: [
+					{ path: "libs/workspace/README.md", added: false },
+					{ path: "libs/workspace/new-tool.ts", added: true },
+				],
+			},
+		],
+		namedAndChanged: [
+			{ hasParts: false, ownFiles: [{ path: "libs/workspace/src/installation.ts", added: false }] },
+		],
+	});
 	expect(both.status, both.stderr).toBe(1);
 	expect(both.holds).toEqual({ Workspace: [] });
 	expect(both.stderr).toContain("1 changed outside the plan");

@@ -290,7 +290,9 @@ test("a changed file that no binding holds is listed with its commits, and a ski
 
 test("a file renamed into a bound path is bound under its former name too", async () => {
 	const answer = await footprint("feature", undefined, "renames");
-	expect(answer.unboundFiles).toEqual([{ repo: SHOP, path: "notes/todo.md", commits: [notes] }]);
+	expect(answer.unboundFiles).toEqual([
+		{ repo: SHOP, path: "notes/todo.md", added: true, commits: [notes] },
+	]);
 });
 
 test("a change that the range undoes, or that a merge brings in again from a lower layer, changes no part", async () => {

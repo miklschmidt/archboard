@@ -350,12 +350,15 @@ async function attributeCommits(
  * for a declaration it reads, the declaration. A rename moves source and adds none.
  * @param part The bound part.
  * @param answer Its attribution over the net change.
- * @param net The net change of the range.
+ * @param added The files added by the range.
  * @returns True when the range adds source to the part.
  */
-function addsSource(part: ReadPart, answer: AttributedCommits, net: WalkedCommit): boolean {
+function addsSource(
+	part: ReadPart,
+	answer: AttributedCommits,
+	added: ReadonlySet<string>,
+): boolean {
 	if (answer.attribution.mode === "symbol") return answer.introduced;
-	const added = net.changes.flatMap((change) => (change.status === "A" ? [change.path] : []));
 	return answer.introduced || filesOfBinding(part.path, added).length > 0;
 }
 
@@ -376,8 +379,11 @@ async function netChangedParts(
 	range: { readonly from: string; readonly to: string },
 	parts: readonly ReadPart[],
 	options: GitRunOptions,
-): Promise<{ parts: Set<string>; adds: Set<string>; files: string[] }> {
+): Promise<{ parts: Set<string>; adds: Set<string>; addedFiles: Set<string>; files: string[] }> {
 	const net = await netChange(root, range.from, range.to, options);
+	const addedFiles = new Set(
+		net.changes.flatMap((change) => (change.status === "A" ? [change.path] : [])),
+	);
 	const answers = await attribute(
 		root,
 		range.to,
@@ -394,10 +400,11 @@ async function netChangedParts(
 			parts
 				.filter((part) => {
 					const answer = answers.get(part.node.id);
-					return answer !== undefined && addsSource(part, answer, net);
+					return answer !== undefined && addsSource(part, answer, addedFiles);
 				})
 				.map((part) => part.node.id),
 		),
+		addedFiles,
 		files: net.changes.flatMap((change) =>
 			change.from === undefined ? [change.path] : [change.path, change.from],
 		),

@@ -16,6 +16,7 @@ interface PullRequestReport {
 	readonly comparisonNote?: string | undefined;
 	/** The footprint, or undefined when it could not be read. */
 	readonly buckets?: Buckets | undefined;
+	readonly unmapped?: readonly string[];
 	readonly footprintNote?: string | undefined;
 	readonly outOfPlan: OutOfPlanDecision;
 	/** What the `preexisting` input decided for the added modules without new code. */
@@ -304,6 +305,9 @@ function pullRequestComment(report: PullRequestReport): string {
 		...mermaidSection(report),
 		...linksSection(report),
 		...outOfPlanSection(report),
+		...(report.unmapped?.length
+			? bucket("Added files that no part maps", report.unmapped.map(codeSpan), true)
+			: []),
 		...footprintSection(report),
 	].join("\n");
 }

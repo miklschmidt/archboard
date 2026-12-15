@@ -3,7 +3,6 @@
 
 import { describe, expect, test } from "bun:test";
 import { withHeld } from "#runtime/history-lens/operations/held-parts.ts";
-import type { FootprintPart } from "#shared/protocol/footprint.ts";
 
 const repo = "github.com/acme/shop";
 
@@ -14,14 +13,18 @@ const repo = "github.com/acme/shop";
  * @param other Its repository.
  * @returns The part.
  */
-function part(id: string, path: string, other = repo): FootprintPart {
+function part(id: string, path: string, other = repo) {
 	return {
-		subject: { kind: "node", id, name: id },
+		subject: { kind: "node" as const, id, name: id },
 		repo: other,
 		path,
 		commits: ["c1"],
 		named: [],
 		holds: [],
+		hasParts: false,
+		ownFiles: [],
+		files: [],
+		addedFiles: new Set<string>(),
 		newSource: false,
 	};
 }
@@ -31,8 +34,8 @@ function part(id: string, path: string, other = repo): FootprintPart {
  * @param parts The changed parts.
  * @returns Each part's id with the ids it holds.
  */
-function held(...parts: FootprintPart[]): Record<string, string[]> {
-	return heldWith(parts.map((one) => ({ ...one, files: [] })));
+function held(...parts: ReturnType<typeof part>[]): Record<string, string[]> {
+	return heldWith(parts);
 }
 
 /**
@@ -41,7 +44,7 @@ function held(...parts: FootprintPart[]): Record<string, string[]> {
  * @returns Each part's id with the ids it holds.
  */
 function heldWith(changed: Parameters<typeof withHeld>[0]): Record<string, string[]> {
-	return Object.fromEntries(withHeld(changed).map((one) => [one.subject.id, one.holds]));
+	return Object.fromEntries(withHeld(changed, changed).map((one) => [one.subject.id, one.holds]));
 }
 
 test("a directory holds each changed part below it, however deep, and a file holds none", () => {
