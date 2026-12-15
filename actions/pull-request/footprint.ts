@@ -47,7 +47,11 @@ function readFootprint(
 	]);
 	const answer: FootprintReading | undefined = parseJson(result.stdout);
 	if (result.exitCode !== 0 || answer === undefined) {
-		return { note: `The footprint could not be read: ${firstLine(result.stderr)}` };
+		// An unread repository exits 2 but retains evidence from the repositories it read.
+		return {
+			...(answer?.success === true ? { answer } : {}),
+			note: `The footprint could not be read: ${firstLine(result.stderr)}`,
+		};
 	}
 	return { answer, buckets: planBuckets(answer, plan), note: unreadNote(answer, plan) };
 }

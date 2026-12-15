@@ -59,7 +59,7 @@ case "$1" in
 					*--state*) cat "$FAKE_DIR/read-head.json" ;;
 					*) cat "$FAKE_DIR/read-base.json" ;;
 				esac ;;
-			footprint) cat "$FAKE_DIR/footprint.json" ;;
+			footprint) cat "$FAKE_DIR/footprint.json"; exit "\${FAKE_FOOTPRINT_EXIT:-0}" ;;
 		esac ;;
 esac
 `,

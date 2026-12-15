@@ -166,7 +166,7 @@ describe("the entry", () => {
 		return readFileSync(path, "utf8");
 	}
 
-	test("only warns for additions under code roots outside parts and the adopted plan", async () => {
+	test("partial footprints warn for additions under code roots outside parts and the adopted plan", async () => {
 		const repo = "github.test/owner/name";
 		const files = [
 			{ path: "scripts/tool.ts", added: true },
@@ -174,6 +174,7 @@ describe("the entry", () => {
 			{ path: "scripts-old/other.ts", added: true },
 		];
 		const footprint = JSON.stringify({
+			success: true,
 			changedNotNamed: [
 				{ ...part("Scripts")[0], repo, hasParts: true, ownFiles: files },
 				{
@@ -200,6 +201,8 @@ describe("the entry", () => {
 		const result = await step(
 			{
 				ARCHBOARD_INPUT_UNMAPPED_CODE_ROOTS: "scripts/\nsrc\nscripts",
+				// Another repository cannot read the base, so the CLI returns partial evidence and 2.
+				FAKE_FOOTPRINT_EXIT: "2",
 				ARCHBOARD_INPUT_OUT_OF_PLAN: "off",
 				ARCHBOARD_INPUT_PREEXISTING: "off",
 			},

@@ -88,6 +88,7 @@ interface FootprintPart {
  * into named and not named, else it lists them in one list.
  */
 interface FootprintReading {
+	readonly success?: boolean;
 	readonly namedAndChanged?: readonly FootprintPart[] | undefined;
 	readonly changedNotNamed?: readonly FootprintPart[] | undefined;
 	readonly changed?: readonly FootprintPart[] | undefined;
