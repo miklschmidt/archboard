@@ -44,7 +44,7 @@ function held(...parts: ReturnType<typeof part>[]): Record<string, string[]> {
  * @returns Each part's id with the ids it holds.
  */
 function heldWith(changed: Parameters<typeof withHeld>[0]): Record<string, string[]> {
-	return Object.fromEntries(withHeld(changed).map((one) => [one.subject.id, one.holds]));
+	return Object.fromEntries(withHeld(changed, changed).map((one) => [one.subject.id, one.holds]));
 }
 
 test("a directory holds each changed part below it, however deep, and a file holds none", () => {

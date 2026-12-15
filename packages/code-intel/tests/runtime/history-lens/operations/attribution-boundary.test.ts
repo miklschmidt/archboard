@@ -98,6 +98,8 @@ beforeAll(async () => {
 		JSON.stringify([{ repo, root, source: "declared", addedAt: "2026-10-07T00:00:00.000Z" }]),
 	);
 	writeFileSync(join(root, "README.md"), "fixture\n");
+	mkdirSync(join(root, "src/mapped"), { recursive: true });
+	writeFileSync(join(root, "src/mapped/stable.ts"), "export function stable() { return 1; }\n");
 	base = commit("base");
 	writeFileSync(join(root, "shared.txt"), source(0, 0));
 	for (let at = 0; at < 30; at += 1) writeFileSync(join(root, `${at}.txt`), "zero\n");
@@ -111,6 +113,9 @@ beforeAll(async () => {
 	}
 	writeFileSync(join(root, "shared.ts"), source(6, 5));
 	firstOnly = commit("first declaration alone");
+	writeFileSync(join(root, "src/mapped/new-tool.ts"), "export const mappedTool = 1;\n");
+	writeFileSync(join(root, "src/new-tool.ts"), "export const unmappedTool = 2;\n");
+	commit("add tools inside and outside an unchanged symbol binding");
 	lens = await import("#tests/runtime/support/history-lens/lens.ts");
 });
 
@@ -185,4 +190,56 @@ test("footprint uses a proposal's changed symbol binding for the same subject id
 	expect(changed?.attribution?.symbol).toBe("second");
 	expect(changed?.named).toEqual([{ by: "part", status: "changed" }]);
 	expect(changed?.commits).not.toContain(firstOnly);
+});
+
+test("own files exclude an unchanged narrower binding without changing holds or newSource", async () => {
+	const value = LegacyBoardSchema.parse({
+		...document,
+		variants: [
+			{
+				id: "v1",
+				name: "Built",
+				lifecycle: "current",
+				content: {
+					nodes: [
+						{
+							id: "source",
+							name: "Source",
+							kind: "module",
+							order: 1000,
+							binding: { repo, path: "src" },
+						},
+						{
+							id: "stable",
+							name: "Stable",
+							kind: "module",
+							order: 2000,
+							parent: "source",
+							binding: { repo, path: "src/mapped", symbol: "stable" },
+						},
+					],
+				},
+			},
+		],
+	});
+	const answer = FootprintAnswerSchema.parse(
+		await lens.readVariantFootprint({
+			vault: scratch,
+			document: value,
+			against: currentVariant(value),
+			base: firstOnly,
+		}),
+	);
+	if (answer.proposal !== null) throw new Error("unexpected proposal");
+	expect(answer.changed).toMatchObject([
+		{
+			subject: { id: "source" },
+			hasParts: true,
+			holds: [],
+			newSource: true,
+			ownFiles: [{ path: "src/new-tool.ts", added: true }],
+		},
+	]);
+	expect(answer.changed).toHaveLength(1);
+	expect(answer.unboundFiles).toEqual([]);
 });

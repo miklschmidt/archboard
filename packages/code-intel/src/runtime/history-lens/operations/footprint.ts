@@ -487,6 +487,7 @@ async function readFootprintEvidence(request: VariantFootprintRequest): Promise<
 			nodes,
 			repositories.flatMap((one) => one.changed),
 		),
+		nodes.flatMap((node) => node.binding ?? []),
 	).map(withParts);
 	const common = {
 		base,
