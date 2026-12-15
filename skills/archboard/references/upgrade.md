@@ -39,3 +39,11 @@ It installs every file as one change, or refuses with `INVENTORY_INCOMPLETE` and
 Report the answer's `gaps` to the user. Keep the filled inventory as the record of the review.
 Then run `archboard check code`. `CALL_TIMING_MISMATCH` is information: read each one, and correct the kind where the call says otherwise.
 The configuration drops an entry that restated the old default of `call`, and refuses `relationshipKinds.call`. Move a real override of `call` to `sync` or `async`.
+
+## Retire a draft left behind after an upgrade
+
+If Current already uses the new format, the inventory can return `UPGRADE_NOT_NEEDED` while an older draft reports `PREDECESSOR_CHANGED`.
+If the work continues, recreate the intended changes on Current with the correct kinds and effects.
+With owner authorization, [shelve the original draft](canonical-models.md#complete-a-proposal) and name its replacement in the reason.
+Shelving preserves the original relationships without changing the historical state.
+If the retained baseline is unavailable, [restore the missing history](history.md#reopen-and-recover) first.

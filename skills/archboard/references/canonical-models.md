@@ -468,7 +468,9 @@ A request to prepare the implementing PR authorizes adoption on its branch.
 If the vault lives in another repository, the adoption is a commit there and cannot merge with the code. Tell the owner, and ask which PR merges first.
 A source commit, merge, approval, or checkpoint performs neither action.
 
-Read the draft and claim its state, model, affected subjects, and affected descendant states and subjects.
+Read the draft. If `PREDECESSOR_CHANGED` blocks the read and the owner wants to retire the draft, use the catalogue from `model read`.
+Take the draft ID from `proposals` and the complete revision from that same read.
+Claim the draft state, model, affected subjects, and affected descendant states and subjects.
 For adoption, include changed subjects from both Current and the complete draft.
 Use the common `model edit` request and doing line with one lifecycle intent:
 
@@ -482,7 +484,7 @@ Use the common `model edit` request and doing line with one lifecycle intent:
 
 Lifecycle intents accept no content edits.
 Adoption requires a coherent draft and settled ancestry.
-Shelving accepts unresolved or blocked drafts.
+Shelving accepts unresolved or blocked drafts and drafts whose predecessor changed. It requires the original retained baseline.
 `PROPOSAL_BLOCKED` requires settlement before adoption.
 `PROPOSAL_SUPERSEDED` means that the draft follows a former current state. Normal adoption refuses it.
 

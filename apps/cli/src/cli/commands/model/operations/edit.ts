@@ -125,7 +125,7 @@ const modelEditContract = defineCommand({
 	description: [
 		"Reads `expectedRevision`, `target`, `operationId`, `writer`, `claim` and `changes` from JSON. Changes can edit modules, flows, or walkthroughs.",
 		"",
-		"Proposal intents create, edit, reconcile, settle, adopt, or shelve states. Corrections name the previous checkpoint and immutable source revisions.",
+		"Proposal intents create, edit, reconcile, settle, adopt, or shelve states. Shelving preserves the draft and its original baseline even when the predecessor changed. The baseline must still be available and match the draft. Corrections name the previous checkpoint and immutable source revisions.",
 		"",
 		"Deliberate inheritance removal or module recreation uses `proposal.confirm`. Forced adoption requires a fresh explicit comparison with current.",
 		"",

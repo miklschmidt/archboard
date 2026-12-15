@@ -2,9 +2,19 @@ import { afterEach, expect, test } from "bun:test";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { readArchitectureModel, readUpgradeInventory } from "@archboard/model/store-read";
-import { importArchitectureModel, upgradeArchitectureModel } from "@archboard/model/store-write";
+import {
+	editArchitectureModule,
+	importArchitectureModel,
+	upgradeArchitectureModel,
+} from "@archboard/model/store-write";
 import type { UpgradeInventory } from "@archboard/model/contract";
 import { temporaryHome } from "#tests/runtime/support/temporary-home.ts";
+
+import {
+	proposal,
+	request as editRequest,
+	selected,
+} from "#tests/runtime/canonical/proposals/operations/fixture.ts";
 
 const homes: string[] = [];
 afterEach(() => {
@@ -234,7 +244,11 @@ test("installing a complete inventory writes the current format, keeps every id,
 	});
 });
 
-test("a draft moves onto the upgraded state: it reads in the current format, and is not behind it", async () => {
+/**
+ * Import a draft with an old baseline and an additional call without an effect.
+ * @returns The checkout with the original retained history.
+ */
+async function oldDraftVault() {
 	const vault = checkout();
 	const request = JSON.parse(
 		readFileSync(resolve("tests/fixtures/old-format-draft.import.json"), "utf8"),
@@ -245,6 +259,71 @@ test("a draft moves onto the upgraded state: it reads in the current format, and
 	}
 	const restored = await importArchitectureModel(vault, request);
 	if (!restored.success) throw new Error(JSON.stringify(restored));
+	return vault;
+}
+
+test("shelving preserves the old draft when its historical predecessor changed during upgrade", async () => {
+	const vault = await oldDraftVault();
+	const file = join(vault, "proposals/Queue.proposal.json");
+	const original = readFileSync(file);
+	const before = await selected(vault, "Queue");
+	// A branch brings back the old draft after the upgrade and a later adoption.
+	rmSync(file);
+	const installed = await upgradeArchitectureModel(vault, {
+		inventories: fill(await inventory(vault), {
+			"Shop#Dispatch": { kind: "sync", effect: "mutation" },
+			"Shop#Record": { kind: "storage", effect: "mutation" },
+		}),
+		writer: "test-agent",
+		doing: "upgrading Current",
+	});
+	if (!installed.success) throw new Error(JSON.stringify(installed));
+	const replacement = await proposal(vault, "New routing");
+	const adopted = await editArchitectureModule(vault, {
+		...(await editRequest(vault, replacement.target.state)),
+		proposal: { type: "adopt", reason: "Adopt replacement." },
+		changes: [],
+	});
+	if (!adopted.success) throw new Error(JSON.stringify(adopted));
+	const current = readArchitectureModel(vault);
+	if (!current.success) throw new Error(JSON.stringify(current));
+	writeFileSync(file, original);
+	expect(
+		await readArchitectureModel(vault, undefined, undefined, { state: "Queue" }),
+	).toMatchObject({ success: false, code: "PREDECESSOR_CHANGED" });
+	const input = await editRequest(vault, "Queue");
+	expect(
+		await editArchitectureModule(vault, {
+			...input,
+			proposal: { type: "adopt", reason: "Adopt replacement." },
+			changes: [],
+		}),
+	).toMatchObject({ success: false, code: "PREDECESSOR_CHANGED" });
+	const reason = "Recreated on Current.";
+	const shelved = await editArchitectureModule(vault, {
+		...input,
+		operationId: "shelve-old-draft",
+		proposal: { type: "shelve", reason },
+		changes: [],
+	});
+	if (!shelved.success) throw new Error(JSON.stringify(shelved));
+	expect(shelved.checkpoint.lifecycle?.proposal).toEqual(JSON.parse(original.toString()));
+	expect(readArchitectureModel(vault)).toMatchObject({
+		success: true,
+		revision: current.revision,
+		proposals: [],
+	});
+	const retained = await selected(vault, "Queue");
+	expect(retained.selectedState).toMatchObject({
+		lifecycle: "shelved",
+		reason,
+		predecessor: "Current",
+	});
+	expect(retained.relationships).toEqual(before.relationships);
+});
+
+test("a draft moves onto the upgraded state: it reads in the current format, and is not behind it", async () => {
+	const vault = await oldDraftVault();
 	const inventories = await inventory(vault);
 	expect(inventories.get("Worker")!.relationships).toMatchObject([
 		{ id: "Shop#Record" },

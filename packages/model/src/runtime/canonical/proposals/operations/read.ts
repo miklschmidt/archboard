@@ -162,7 +162,7 @@ async function requirePredecessor(
 	if (predecessorRevision(predecessor) !== proposal.predecessorRevision)
 		throw new ArchiveError(
 			"PREDECESSOR_CHANGED",
-			"The predecessor changed after this immutable baseline. Submit an explicit reconcile intent against the predecessor.",
+			"The predecessor changed after this draft recorded its baseline.",
 			proposal.file,
 			[proposal.id, proposal.predecessor],
 		);

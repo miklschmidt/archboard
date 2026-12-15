@@ -167,13 +167,8 @@ async function currentCandidate(
 /**
  * Reject a descendant that waits on an unsettled ancestor.
  * @param state The explicitly selected live state metadata.
- * @param request The complete intent, including an explicit shelving decision.
  */
-function requireWritableTarget(
-	state: ArchitectureModel["selectedState"],
-	request: ArchitectureModuleEdit,
-): void {
-	if ("proposal" in request && request.proposal.type === "shelve") return;
+function requireWritableTarget(state: ArchitectureModel["selectedState"]): void {
 	const ancestor = state?.standing?.blockedBy;
 	if (ancestor !== undefined)
 		throw new ArchiveError(
@@ -184,13 +179,55 @@ function requireWritableTarget(
 		);
 }
 /**
- * Materialize a draft only after its exact token and writable standing pass.
+ * Freeze the compact changes on their original baseline. The live predecessor
+ * can change without changing what the author wants to shelve.
  * @param vault The addressed vault.
- * @param target The caller's explicit live state.
+ * @param catalogue The current coherent inputs.
+ * @param draft The active draft, if the selected state is one.
+ * @returns The original draft with its exact baseline and restoration proofs checked.
+ */
+async function shelvingTarget(
+	vault: string,
+	catalogue: ArchitectureModel,
+	draft: ArchitectureModel["proposals"][number] | undefined,
+) {
+	if (draft === undefined)
+		throw new ArchiveError("TARGET_CHANGED", "Select an active draft before shelving.");
+	const { proposalBaseline, decodeProposal } =
+		await import("#runtime/canonical/proposals/operations/read.ts");
+	const baseline = requireModel(
+		await proposalBaseline(await archiveContext(vault), catalogue, draft),
+	);
+	return decodeProposal(baseline, draft, catalogue);
+}
+
+/**
+ * Select the target after the writer supplies the exact revision.
+ * @param vault The addressed vault.
+ * @param request The explicit state and edit intent.
  * @param catalogue The coherent authored inputs already captured for this intent.
  * @returns The complete selected architecture.
  */
 async function selectedTarget(
+	vault: string,
+	request: ArchitectureModuleEdit,
+	catalogue: ArchitectureModel,
+) {
+	const { target } = request;
+	const draft = catalogue.proposals.find((entry) => entry.id === target.state);
+	if ("proposal" in request && request.proposal.type === "shelve")
+		return shelvingTarget(vault, catalogue, draft);
+	requireWritableTarget(draft ?? catalogue.selectedState);
+	return resolveTarget(vault, target, catalogue);
+}
+/**
+ * Resolve an ordinary edit against live ancestry.
+ * @param vault The addressed vault.
+ * @param target The requested model and state.
+ * @param catalogue The coherent inputs.
+ * @returns The selected state and the live catalogue.
+ */
+async function resolveTarget(
 	vault: string,
 	target: ArchitectureModuleEdit["target"],
 	catalogue: ArchitectureModel,
@@ -217,11 +254,7 @@ async function initialCandidate(vault: string, request: ArchitectureModuleEdit) 
 	if (!isDeepStrictEqual(catalogue.revision, request.expectedRevision))
 		throw new ArchiveError("STALE_REVISION", "Read the complete model again before a new edit.");
 	const captured = captureRevision(vault, catalogue.revision);
-	const state =
-		catalogue.proposals.find((proposal) => proposal.id === request.target.state) ??
-		catalogue.selectedState;
-	requireWritableTarget(state, request);
-	const current = await selectedTarget(vault, request.target, catalogue);
+	const current = await selectedTarget(vault, request, catalogue);
 	if (!current.success) return current;
 	return targetCandidate(vault, request, current, captured);
 }
