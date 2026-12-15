@@ -182,6 +182,18 @@ Modules whose bound code changed without being part of the plan appear in the ou
 
 Customize the bypass label with [`override-label`](../reference/actions/#pull-request-override-label). Pull requests with no proposal have no plan and cannot fail this check. Because a single draft is selected automatically, deleting the description marker will not disable the check. Set [`out-of-plan: off`](../reference/actions/#pull-request-out-of-plan) instead. When multiple drafts exist and none is specified, the plan check cannot run.
 
+### Added files that no part maps
+
+Set [`unmapped-code-roots`](../reference/actions/#pull-request-unmapped-code-roots) to one repository directory per line, such as `scripts/` and `src/`.
+The default is empty, which disables the warning.
+
+The Action annotates each added file that no module binds or that only a module with parts binds.
+It lists those files in the comment and never fails the step for them.
+Edits and renames do not count.
+A proposal that names the container covers its files.
+Without an explicit state or PR marker, this warning uses Current, including any proposal adopted on the branch.
+An unrelated draft cannot hide a new file.
+
 ### Added modules without new code
 
 If a proposal adds a module whose source files already exist on the base branch, the diagram misleadingly presents existing code as newly added. The footprint flags these modules under "Added without new code". A branch counts as adding code when it introduces a new file inside the module's binding or adds the bound symbol (renaming an existing file does not count, while adding a new file inside a bound directory does). To fix this, model the existing code in the current architecture in a prerequisite pull request. Modules bound to non-existent paths appear here too and need their bindings repaired. Configure this check with [`preexisting`](../reference/actions/#pull-request-preexisting):
@@ -216,6 +228,10 @@ A directory-bound module changes whenever files inside it change, but it is excl
 | `libs/workspace/src/installation.ts` | neither           | <Exit command="model footprint" outcome="outside" /> (`Installation`) |
 | `libs/workspace/README.md`           | `Installation`    | <Exit command="model footprint" outcome="outside" /> (`Workspace`)    |
 | both files                           | `Installation`    | <Exit command="model footprint" outcome="outside" /> (`Workspace`)    |
+
+In the JSON output, `hasParts` tells you whether a module has children, even when none changed.
+Its `ownFiles` lists changed files outside narrower bindings.
+Each file in `ownFiles` and `unboundFiles` has an `added` flag.
 
 Changed files not matched by any binding appear under `unboundFiles` in JSON output (with the first few printed to standard error) and never affect the exit status. Review them to decide whether to add bindings or leave them unbound.
 

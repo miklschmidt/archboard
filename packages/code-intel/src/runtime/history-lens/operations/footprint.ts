@@ -170,6 +170,8 @@ function listed(
 		commits: [...commits],
 		named,
 		holds: [],
+		hasParts: false,
+		ownFiles: [],
 		newSource,
 	};
 }
@@ -219,6 +221,7 @@ function unreadRepository(
  * @param net.parts The ids of those parts.
  * @param net.adds The ids of the parts that the range adds source to.
  * @param net.files Those files, under each name of a rename.
+ * @param net.addedFiles Files added between the two ends of the range.
  * @returns The checkout's footprint.
  */
 function mappedRepository(
@@ -231,6 +234,7 @@ function mappedRepository(
 	net: {
 		readonly parts: ReadonlySet<string>;
 		readonly adds: ReadonlySet<string>;
+		readonly addedFiles: ReadonlySet<string>;
 		readonly files: readonly string[];
 	},
 ): RepositoryFootprint {
@@ -255,7 +259,7 @@ function mappedRepository(
 		range: { status: "read", repo, ...range, commits: walked.length },
 		changed: entries
 			.filter((entry) => entry.changed)
-			.map((entry) => ({ ...entry.part, files: net.files })),
+			.map((entry) => ({ ...entry.part, files: net.files, addedFiles: net.addedFiles })),
 		unchanged: entries.filter((entry) => !entry.changed).map((entry) => entry.part),
 		skipped: [],
 		commits: walked
@@ -301,7 +305,7 @@ async function readRepository(
 			...mapped,
 			unbound: unboundFiles(walked, scopes)
 				.filter((file) => changedFiles.has(file.path))
-				.map((file) => ({ repo, ...file })),
+				.map((file) => ({ repo, ...file, added: net.addedFiles.has(file.path) })),
 		};
 	});
 }
@@ -435,6 +439,17 @@ type FootprintEvidence = FootprintAnswer extends infer T
 		: never
 	: never;
 /**
+ * Use the selected model, including unchanged and unbound children.
+ * @param request The selected states.
+ * @returns A function that marks the containers in the answer.
+ */
+function markContainers(request: VariantFootprintRequest) {
+	const parents = new Set(
+		(request.proposal ?? request.against)?.content.nodes.map((node) => node.parent),
+	);
+	return (part: FootprintPart) => ({ ...part, hasParts: parents.has(part.subject.id) });
+}
+/**
  * Read the footprint of a range of commits against a document's current variant,
  * and against a proposal when one is named.
  * @param request What to read.
@@ -466,12 +481,13 @@ async function readFootprintEvidence(request: VariantFootprintRequest): Promise<
 			),
 		),
 	);
+	const withParts = markContainers(request);
 	const changed = withHeld(
 		inOrder(
 			nodes,
 			repositories.flatMap((one) => one.changed),
 		),
-	);
+	).map(withParts);
 	const common = {
 		base,
 		...(head === undefined
@@ -491,10 +507,7 @@ async function readFootprintEvidence(request: VariantFootprintRequest): Promise<
 		unboundFiles: repositories.flatMap((one) => one.unbound),
 	};
 	if (proposal === undefined) return { ...common, proposal: null, changed };
-	const unchanged = inOrder(
-		nodes,
-		repositories.flatMap((one) => one.unchanged),
-	);
+	const unchanged = inOrder(nodes, repositories.flatMap((one) => one.unchanged).map(withParts));
 	return {
 		...common,
 		proposal: { id: proposal.id, name: proposal.name },

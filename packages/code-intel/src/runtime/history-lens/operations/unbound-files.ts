@@ -9,7 +9,7 @@ import type { WalkedCommit } from "#runtime/history-lens/operations/commits.ts";
 import type { UnboundFile } from "#shared/protocol/footprint.ts";
 
 /** A changed file that no binding holds in one checkout, and the commits that changed it. */
-type Unbound = Omit<UnboundFile, "repo">;
+type Unbound = Omit<UnboundFile, "repo" | "added">;
 
 /**
  * Every file of the walk under each of its names.

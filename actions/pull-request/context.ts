@@ -31,6 +31,7 @@ interface Inputs {
 	readonly hosting: Hosting;
 	readonly access: ApiAccess;
 	readonly mode: OutOfPlanMode;
+	readonly unmappedCodeRoots: readonly string[];
 	/** What the `preexisting` input says that added modules without new code do. */
 	readonly preexistingMode: OutOfPlanMode;
 	readonly overrideLabel: string;
@@ -104,6 +105,7 @@ function readInputs(): Inputs {
 			token: input("ARCHBOARD_INPUT_GITHUB_TOKEN", ""),
 			repository,
 		},
+		unmappedCodeRoots: inputLines(input("ARCHBOARD_INPUT_UNMAPPED_CODE_ROOTS", "")),
 		mode: parseOutOfPlanMode(input("ARCHBOARD_INPUT_OUT_OF_PLAN", "warn")),
 		preexistingMode: parseOutOfPlanMode(
 			input("ARCHBOARD_INPUT_PREEXISTING", "warn"),

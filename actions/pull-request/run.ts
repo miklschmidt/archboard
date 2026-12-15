@@ -12,7 +12,7 @@ import { noVaultComment, planProblem, pullRequestComment } from "./comment.ts";
 import type { PullRequestReport } from "./comment.ts";
 import { addWorktree, archboard, firstLine, readContext } from "./context.ts";
 import type { Context } from "./context.ts";
-import { readFootprint } from "./footprint.ts";
+import { readFootprint, unmappedFiles } from "./footprint.ts";
 import { upsertComment } from "./github.ts";
 import type { PostResult } from "./github.ts";
 import { folderUrl } from "./links.ts";
@@ -132,6 +132,7 @@ function uncompared(side: "base" | "head", reason: string): { plan: ProposalPlan
 function annotatePlan(report: PullRequestReport): void {
 	annotateUnavailable(report);
 	annotateCharts(report);
+	annotateUnmapped(report.unmapped ?? []);
 	const outside = report.buckets?.outsidePlan ?? [];
 	annotateFound(
 		report.outOfPlan.status,
@@ -144,6 +145,21 @@ function annotatePlan(report: PullRequestReport): void {
 		"Archboard preexisting",
 		`${String(preexisting.length)} module(s) that the proposal adds bind no code that the pull request adds: ${preexisting.join(", ")}.`,
 	);
+}
+
+/**
+ * Annotate each unmapped addition without changing the plan decision.
+ * @param files Repository-relative paths.
+ */
+function annotateUnmapped(files: readonly string[]): void {
+	for (const file of files) {
+		const warning = annotationLine(
+			"warning",
+			{ file, title: "Archboard unmapped code" },
+			"No part maps this new file. Review its binding or name its container in the proposal.",
+		);
+		process.stdout.write(`${warning}\n`);
+	}
 }
 
 /**
@@ -299,10 +315,25 @@ function buildReport(
 	const { plan, note } = readPlan(context, trees, choice.state);
 	const footprint =
 		note !== undefined
-			? { note: "The footprint was not judged because the proposal could not be compared." }
+			? {
+					answer: undefined,
+					buckets: undefined,
+					note: "The footprint was not judged because the proposal could not be compared.",
+				}
 			: readFootprint(context, trees.headDir, choice.state, plan);
+	// A lone draft can belong to another branch. Keep its normal plan report, but
+	// use Current and any adoption since the merge base for the opt-in warning.
+	const implicit = choice.source === "only-draft" && context.unmappedCodeRoots.length > 0;
+	const unmapped = implicit
+		? unmappedFiles(
+				context,
+				readFootprint(context, trees.headDir, undefined, NO_PLAN).answer,
+				NO_PLAN,
+			)
+		: unmappedFiles(context, footprint.answer, plan);
 	return {
 		choice,
+		unmapped,
 		comparison: plan.comparison,
 		comparisonNote: note,
 		buckets: footprint.buckets,

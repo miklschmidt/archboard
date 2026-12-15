@@ -166,6 +166,78 @@ describe("the entry", () => {
 		return readFileSync(path, "utf8");
 	}
 
+	test("only warns for additions under code roots outside parts and the adopted plan", async () => {
+		const repo = "github.test/owner/name";
+		const files = [
+			{ path: "scripts/tool.ts", added: true },
+			{ path: "scripts/existing.ts", added: false },
+			{ path: "scripts-old/other.ts", added: true },
+		];
+		const footprint = JSON.stringify({
+			changedNotNamed: [
+				{ ...part("Scripts")[0], repo, hasParts: true, ownFiles: files },
+				{
+					...part("Leaf")[0],
+					repo,
+					hasParts: false,
+					ownFiles: [{ path: "src/leaf.ts", added: true }],
+				},
+			],
+			namedAndChanged: [
+				{
+					...part("Covered")[0],
+					repo,
+					hasParts: true,
+					ownFiles: [{ path: "src/test.ts", added: true }],
+				},
+			],
+			unboundFiles: [
+				{ repo, path: "src/new.ts", added: true },
+				{ repo, path: "src/edit.ts", added: false },
+				{ repo: "github.test/owner/other", path: "src/elsewhere.ts", added: true },
+			],
+		});
+		const result = await step(
+			{
+				ARCHBOARD_INPUT_UNMAPPED_CODE_ROOTS: "scripts/\nsrc\nscripts",
+				ARCHBOARD_INPUT_OUT_OF_PLAN: "off",
+				ARCHBOARD_INPUT_PREEXISTING: "off",
+			},
+			{ footprint },
+		);
+		expect(result.exitCode).toBe(0);
+		// The only draft is unrelated. Its bindings must not hide a new file.
+		expect(result.commands).toMatch(/model footprint --base origin\/main$/mu);
+		expect(
+			annotations(result.stdout)
+				.filter((line) => line.startsWith("::warning file="))
+				.map((line) => line.split(",")[0]),
+		).toEqual(["::warning file=scripts/tool.ts", "::warning file=src/new.ts"]);
+		expect(comments[0]?.body).toContain("`scripts/tool.ts`");
+		const disabled = await step({}, { footprint });
+		expect(disabled.stdout).not.toContain("::warning file=");
+		expect(comments[0]?.body).not.toContain("`scripts/tool.ts`");
+	});
+
+	test("an explicit proposal covers a file when it names its container", async () => {
+		const footprint = JSON.stringify({
+			changedNotNamed: [
+				{
+					...part("Checkout API", "Shop/a#n1")[0],
+					repo: "github.test/owner/name",
+					hasParts: true,
+					ownFiles: [{ path: "src/test.ts", added: true }],
+				},
+			],
+		});
+		const result = await step(
+			{ ARCHBOARD_INPUT_STATE: "p1", ARCHBOARD_INPUT_UNMAPPED_CODE_ROOTS: "src" },
+			{ footprint },
+		);
+		expect(result.exitCode).toBe(0);
+		expect(result.stdout).not.toContain("::warning file=");
+	});
+
 	test("warns about a change outside the plan and posts a text comment with the vault link", async () => {
 		const result = await step();
 		expect(result.exitCode).toBe(0);

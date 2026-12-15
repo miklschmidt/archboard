@@ -7,6 +7,7 @@
 // one's is the head commit.
 
 /* oxlint-disable archboard/absolute-imports -- actions/ has no # imports; sibling imports stay relative */
+import { posix } from "node:path";
 import { archboard, firstLine } from "./context.ts";
 import type { Context } from "./context.ts";
 import type { ModelState } from "./plan.ts";
@@ -36,7 +37,7 @@ function readFootprint(
 	headDir: string,
 	state: ModelState | undefined,
 	plan: ProposalPlan,
-): { buckets?: Buckets; note?: string | undefined } {
+): { answer?: FootprintReading; buckets?: Buckets; note?: string | undefined } {
 	const result = archboard(context, headDir, [
 		"model",
 		"footprint",
@@ -48,7 +49,7 @@ function readFootprint(
 	if (result.exitCode !== 0 || answer === undefined) {
 		return { note: `The footprint could not be read: ${firstLine(result.stderr)}` };
 	}
-	return { buckets: planBuckets(answer, plan), note: unreadNote(answer, plan) };
+	return { answer, buckets: planBuckets(answer, plan), note: unreadNote(answer, plan) };
 }
 
 /**
@@ -70,4 +71,46 @@ function unreadNote(answer: FootprintReading, plan: ProposalPlan): string | unde
 	return unread.length === 0 ? undefined : `The footprint did not read: ${unread.join(", ")}.`;
 }
 
-export { readFootprint };
+/**
+ * Find added files that no part maps in the pull request repository.
+ * @param context The repository and configured directories.
+ * @param answer The footprint of the selected proposal or Current.
+ * @param plan An explicit plan. The CLI also names modules in a plan adopted on the branch.
+ * @returns One path per warning, in path order.
+ */
+function unmappedFiles(
+	context: Context,
+	answer: FootprintReading | undefined,
+	plan: ProposalPlan,
+): string[] {
+	if (answer === undefined || context.unmappedCodeRoots.length === 0) return [];
+	const roots = context.unmappedCodeRoots.map((root) => posix.normalize(root).replace(/\/$/u, ""));
+	const repo =
+		`${new URL(context.hosting.server).host}/${context.hosting.repository}`.toLowerCase();
+	/**
+	 * Match the repository identity independently of path filters.
+	 * @param one A module or an unbound file.
+	 * @param one.repo The repository identity from the binding.
+	 * @returns Whether its path belongs to this pull request.
+	 */
+	const inRepo = (one: { readonly repo?: string }) => one.repo?.toLowerCase() === repo;
+	const containers = [...(answer.changed ?? []), ...(answer.changedNotNamed ?? [])].filter(
+		(part) => inRepo(part) && part.hasParts && !plan.named.has(part.subject.id),
+	);
+	const files = [
+		...(answer.unboundFiles ?? []).filter(inRepo),
+		...containers.flatMap((part) => part.ownFiles ?? []),
+	];
+	return [
+		...new Set(
+			files
+				.filter(
+					(file) =>
+						file.added && roots.some((root) => root === "." || file.path.startsWith(`${root}/`)),
+				)
+				.map((file) => file.path),
+		),
+	].toSorted();
+}
+
+export { readFootprint, unmappedFiles };

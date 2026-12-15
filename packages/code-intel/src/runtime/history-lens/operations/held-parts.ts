@@ -32,24 +32,32 @@ function holds(outer: FootprintPart, inner: FootprintPart): boolean {
 }
 
 /** A changed part, with the files that the range changed, under each name. */
-type ChangedPart = FootprintPart & { readonly files: readonly string[] };
+type ChangedPart = FootprintPart & {
+	readonly files: readonly string[];
+	readonly addedFiles: ReadonlySet<string>;
+};
 
 /**
  * The other changed parts that a part holds, when they bind each file that it changed in its own
  * binding.
  * @param outer The part.
  * @param changed Every changed part.
- * @returns The ids of the parts it holds, or none when it changed a file that only it binds.
+ * @returns The changed part with its own files and the ids it holds.
  */
-function heldBy(outer: ChangedPart, changed: readonly ChangedPart[]): string[] {
+function withFiles(outer: ChangedPart, changed: readonly ChangedPart[]): FootprintPart {
+	const { files, addedFiles, ...listed } = outer;
 	const inner = changed.filter((part) => part !== outer && holds(outer, part));
 	const scope = scopeOf(outer.path);
-	if (inner.length === 0 || scope === undefined) return [];
+	if (scope === undefined) return listed;
 	const scopes = inner.flatMap((part) => scopeOf(part.path) ?? []);
-	const own = filesOfBinding(scope, outer.files).filter((file) =>
+	const own = filesOfBinding(scope, files).filter((file) =>
 		scopes.every((one) => filesOfBinding(one, [file]).length === 0),
 	);
-	return own.length > 0 ? [] : inner.map((part) => part.subject.id);
+	return {
+		...listed,
+		holds: own.length > 0 ? [] : inner.map((one) => one.subject.id),
+		ownFiles: own.map((path) => ({ path, added: addedFiles.has(path) })),
+	};
 }
 
 /**
@@ -58,10 +66,7 @@ function heldBy(outer: ChangedPart, changed: readonly ChangedPart[]): string[] {
  * @returns The parts in the same order, each with the ids of those it holds.
  */
 function withHeld(changed: readonly ChangedPart[]): FootprintPart[] {
-	return changed.map((one) => {
-		const { files: _files, ...part } = one;
-		return { ...part, holds: heldBy(one, changed) };
-	});
+	return changed.map((one) => withFiles(one, changed));
 }
 
 export { withHeld, type ChangedPart };

@@ -78,6 +78,9 @@ interface FootprintPart {
 	 * older than this field leaves it out, and the Action then counts the part as gaining code.
 	 */
 	readonly newSource?: boolean | undefined;
+	readonly repo?: string;
+	readonly hasParts?: boolean;
+	readonly ownFiles?: readonly ChangedFile[];
 }
 
 /**
@@ -95,9 +98,14 @@ interface FootprintReading {
 }
 
 /** A changed file that no module is bound to, in its repository. */
-interface UnboundFile {
+interface UnboundFile extends ChangedFile {
 	readonly repo: string;
+}
+
+/** Older CLIs omit the addition flag. */
+interface ChangedFile {
 	readonly path: string;
+	readonly added?: boolean;
 }
 
 /** The module names of each bucket. */
