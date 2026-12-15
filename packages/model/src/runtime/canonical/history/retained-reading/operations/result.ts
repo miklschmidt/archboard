@@ -22,7 +22,7 @@ const recovery: Partial<Record<Failure["code"], string>> = {
 	STATE_NOT_FOUND: "Read the proposal catalogue and use an existing stable state identity.",
 	STATE_AMBIGUOUS: "Use one stable state identity from the diagnostic.",
 	PREDECESSOR_CHANGED:
-		"Read current inputs, claim the following family, and submit an explicit reconcile intent against its predecessor.",
+		"To continue the draft, claim the following family and reconcile against its predecessor. To retire it, shelve it with a reason against its retained baseline.",
 	PROPOSAL_BLOCKED:
 		"Settle the proposal that the diagnostic names, which is this one or an ancestor of it, before you edit, settle or adopt this one.",
 	PROPOSAL_SUPERSEDED:

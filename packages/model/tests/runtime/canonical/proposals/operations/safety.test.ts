@@ -7,7 +7,7 @@ import { architectureModuleEditResultSchema } from "@archboard/model/contract";
 import {
 	proposal,
 	request,
-	selected,
+	selected as readSelected,
 } from "#tests/runtime/canonical/proposals/operations/fixture.ts";
 import {
 	fixture,
@@ -132,6 +132,26 @@ test("removing most inherited modules requires deliberate proposal confirmation"
 	});
 });
 
+test("shelving refuses a draft whose retained baseline no longer matches its fingerprint", async () => {
+	const { vault } = fixture();
+	const draft = await proposal(vault, "Queued");
+	const current = readArchitectureModel(vault);
+	if (!current.success) throw new Error(JSON.stringify(current));
+	const file = join(vault, current.proposals[0]!.file);
+	const changed = JSON.stringify({
+		...JSON.parse(readFileSync(file, "utf8")),
+		predecessorRevision: "0".repeat(64),
+	});
+	writeFileSync(file, changed);
+	const refused = await editArchitectureModule(vault, {
+		...(await request(vault, draft.target.state)),
+		proposal: { type: "shelve", reason: "Retire the draft." },
+		changes: [],
+	});
+	expect(refused).toMatchObject({ success: false, code: "CHECKPOINT_INVALID", applied: false });
+	expect(readFileSync(file, "utf8")).toBe(changed);
+});
+
 test("an advanced predecessor blocks drafts while exact proposal checkpoints keep their original reading", async () => {
 	const { root, vault } = fixture();
 	const input = await structureIntent(vault, ["Shop", "Shop#Gateway"]);
@@ -197,8 +217,8 @@ test("a retained reading takes the model's present name, and a follower still re
 	const manifest = JSON.parse(readFileSync(join(vault, "model.json"), "utf8"));
 	writeFileSync(join(vault, "model.json"), JSON.stringify({ ...manifest, name: "Renamed" }));
 	const named = { manifest: { id: "Shop", name: "Renamed" } };
-	expect(await selected(vault, state)).toMatchObject(named);
-	expect(await selected(vault, follower.target.state!)).toMatchObject(named);
+	expect(await readSelected(vault, state)).toMatchObject(named);
+	expect(await readSelected(vault, follower.target.state!)).toMatchObject(named);
 	expect(await readArchitectureCheckpoint(vault, parent.checkpoint.id)).toMatchObject(named);
 });
 

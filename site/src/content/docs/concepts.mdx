@@ -102,6 +102,12 @@ Your coding agent defines the architecture through the CLI. Archboard stores tha
 		Promoting a proposal to become the current state with a recorded reason. The previous current
 		state stays in history. Merging a Git branch never adopts a proposal automatically.
 	</dd>
+	<dt>Shelving</dt>
+	<dd>
+		Retiring a draft with a recorded reason. Archboard keeps the draft and its original baseline
+		even if the predecessor changed. If an upgrade leaves a draft behind, you can recreate the work
+		on Current and shelve the original. Archboard needs the retained baseline to do this.
+	</dd>
 	<dt>Checkpoint</dt>
 	<dd>
 		An immutable Git-backed snapshot of the model's authored inputs. Shared walkthroughs and video
