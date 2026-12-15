@@ -43,6 +43,9 @@ The configuration drops an entry that restated the old default of `call`, and re
 ## Retire a draft left behind after an upgrade
 
 If Current already uses the new format, the inventory can return `UPGRADE_NOT_NEEDED` while an older draft reports `PREDECESSOR_CHANGED`.
+Run `archboard model read` without `--state`.
+Find the draft by its ID in `proposals`.
+Read its `changes` to see what the draft adds, edits, moves, or removes.
 If the work continues, recreate the intended changes on Current with the correct kinds and effects.
 With owner authorization, [shelve the original draft](canonical-models.md#complete-a-proposal) and name its replacement in the reason.
 Shelving preserves the original relationships without changing the historical state.
