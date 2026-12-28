@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.9.0](https://github.com/miklschmidt/archboard/compare/v0.8.0...v0.9.0) (2026-12-28)
+
+
+### Features
+
+* **footprint:** warn when added files have no part mapping ([#184](https://github.com/miklschmidt/archboard/issues/184)) ([5e138ba](https://github.com/miklschmidt/archboard/commit/5e138ba501ddb7459f360a805b21e120750461c2))
+* **license:** free production use under 25 people or EUR 2,000,000 ([#189](https://github.com/miklschmidt/archboard/issues/189)) ([3d89415](https://github.com/miklschmidt/archboard/commit/3d89415bb98cf5d713555ce465daa834db4b4b1c))
+
+
+### Bug Fixes
+
+* **proposals:** shelve stale drafts from their retained baseline ([#185](https://github.com/miklschmidt/archboard/issues/185)) ([35f8832](https://github.com/miklschmidt/archboard/commit/35f88322457519a614d6d0b69d9911700ae151da))
+
 ## [0.8.0](https://github.com/miklschmidt/archboard/compare/v0.7.0...v0.8.0) (2026-12-14)
 
 
